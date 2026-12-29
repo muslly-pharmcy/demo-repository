@@ -1,0 +1,33 @@
+name: Musaly Falcon synthetic dialogue comparison
+on:
+  push:
+    branches: [experiment/musaly-ai-secretary]
+    paths: ['.github/workflows/musaly-falcon-dialogue-eval.yml']
+permissions:
+  contents: read
+concurrency:
+  group: musaly-synthetic-qwen-eval
+  cancel-in-progress: false
+jobs:
+  dialogue:
+    if: ${{ github.repository_id == '1310508665' && github.event.repository.private == false && github.ref == 'refs/heads/experiment/musaly-ai-secretary' && github.run_attempt == 1 && github.event.before == '50039a3ee933f8c91ae30781cfd3c977a7473216' && (github.event.head_commit.added == null || contains(github.event.head_commit.added, '.github/workflows/musaly-falcon-dialogue-eval.yml')) && !contains(github.event.head_commit.modified, '.github/workflows/musaly-falcon-dialogue-eval.yml') && !contains(github.event.head_commit.removed, '.github/workflows/musaly-falcon-dialogue-eval.yml') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 32
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Validate comparison harness
+        working-directory: musaly-secretary/eval/dialogue
+        run: python3 -m unittest -v test_falcon.py test_dialogue.py
+      - name: Run pinned public Falcon model locally
+        working-directory: musaly-secretary/eval/dialogue
+        run: python3 run_falcon.py --run
+      - name: Preserve final responses only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: synthetic-dialogue-falcon-h1-3b
+          path: musaly-secretary/eval/dialogue/evidence/dialogue-falcon3b.json
+          if-no-files-found: warn
+          retention-days: 3
