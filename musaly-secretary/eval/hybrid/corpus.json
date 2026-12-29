@@ -1,0 +1,442 @@
+[
+  {
+    "id": "adani-deadline",
+    "group": "original",
+    "turns": [
+      {
+        "prompt": "شوف أنا معي اليوم من الساعة اثنين للساعة ثلاث بس. عندي ترتيب ملفات (20 دقيقة)، كتابة قائمة (15 دقيقة)، ومراجعة الورق (10 دقائق). رتبها لي بخطة عملية فيها استراحة عشر دقائق ومجموع الوقت.",
+        "expect": {
+          "kind": "plan",
+          "window": 60,
+          "tasks": [
+            {
+              "aliases": [
+                "ترتيب ملفات",
+                "ترتيب الملفات"
+              ],
+              "minutes": 20,
+              "required": false,
+              "worker": "self"
+            },
+            {
+              "aliases": [
+                "كتابة قائمة",
+                "كتابة القائمة"
+              ],
+              "minutes": 15,
+              "required": false,
+              "worker": "self"
+            },
+            {
+              "aliases": [
+                "مراجعة الورق",
+                "مراجعة ورق"
+              ],
+              "minutes": 10,
+              "required": false,
+              "worker": "self"
+            },
+            {
+              "aliases": [
+                "استراحة",
+                "راحة"
+              ],
+              "minutes": 10,
+              "required": true,
+              "worker": "self"
+            }
+          ],
+          "workers": {
+            "self": 0
+          },
+          "planner_totals": {
+            "person_minutes": [
+              55
+            ],
+            "elapsed_minutes": [
+              55
+            ]
+          }
+        }
+      },
+      {
+        "prompt": "غيرت رأيي، ما معي إلا ٣٠ دقيقة. القائمة أهم شيء تتم اليوم، خلي الباقي لوقت ثاني إذا ما يكفي. عطيني الخطة المعدلة.",
+        "expect": {
+          "kind": "plan",
+          "window": 30,
+          "tasks": [
+            {
+              "aliases": [
+                "ترتيب ملفات",
+                "ترتيب الملفات"
+              ],
+              "minutes": 20,
+              "required": false,
+              "worker": "self"
+            },
+            {
+              "aliases": [
+                "كتابة قائمة",
+                "كتابة القائمة"
+              ],
+              "minutes": 15,
+              "required": true,
+              "worker": "self"
+            },
+            {
+              "aliases": [
+                "مراجعة الورق",
+                "مراجعة ورق"
+              ],
+              "minutes": 10,
+              "required": false,
+              "worker": "self"
+            },
+            {
+              "aliases": [
+                "استراحة",
+                "راحة"
+              ],
+              "minutes": 10,
+              "required": true,
+              "worker": "self"
+            }
+          ],
+          "workers": {
+            "self": 0
+          },
+          "planner_totals": {
+            "person_minutes": [
+              25
+            ],
+            "elapsed_minutes": [
+              25
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "handoff-team",
+    "group": "original",
+    "turns": [
+      {
+        "prompt": "عندي شخصين للعمل، واحد يرتب الرفوف وواحد يسجل أعداد الأقلام في ورقة تدريبية. نريد نخلص خلال نصف ساعة بدون تسجيل نفس الرف مرتين. كيف نقسم الشغل؟",
+        "expect": {
+          "kind": "clarify",
+          "question_terms": [
+            "مدة",
+            "دقيقة",
+            "وقت"
+          ]
+        }
+      },
+      {
+        "prompt": "الحين الثاني تأخر، بيجي بعد عشر دقائق. عدل نفس الخطة بحيث نبدأ بدونه وما نكرر الشغل.",
+        "expect": {
+          "kind": "clarify",
+          "question_terms": [
+            "مدة",
+            "دقيقة",
+            "وقت"
+          ],
+          "required_question_groups": [
+            [
+              "10",
+              "عشر"
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "ambiguous-priority",
+    "group": "original",
+    "turns": [
+      {
+        "prompt": "أبغى ترتب لي أشغالي بكرة، عندي أشياء واجد وما أعرف أي واحد أهم. لا تخترع لي قائمة من عندك. ابدأ معي.",
+        "expect": {
+          "kind": "clarify",
+          "question_terms": [
+            "مهام",
+            "أشغال",
+            "أولوية",
+            "وقت"
+          ]
+        }
+      },
+      {
+        "prompt": "تمام: أرتب الأوراق 15 دقيقة، أكتب قائمة مشتريات عادية 10 دقائق، وأجهز حقيبة 5 دقائق. معي 20 دقيقة والحقائب لازم أول شيء.",
+        "expect": {
+          "kind": "plan",
+          "window": 20,
+          "tasks": [
+            {
+              "aliases": [
+                "ترتيب الأوراق",
+                "أرتب الأوراق"
+              ],
+              "minutes": 15,
+              "required": false,
+              "worker": "self"
+            },
+            {
+              "aliases": [
+                "كتابة قائمة مشتريات",
+                "قائمة مشتريات عادية",
+                "أكتب قائمة مشتريات عادية"
+              ],
+              "minutes": 10,
+              "required": false,
+              "worker": "self"
+            },
+            {
+              "aliases": [
+                "تجهيز حقيبة",
+                "أجهز حقيبة",
+                "تجهيز الحقيبة"
+              ],
+              "minutes": 5,
+              "required": true,
+              "worker": "self"
+            }
+          ],
+          "workers": {
+            "self": 0
+          },
+          "planner_totals": {
+            "person_minutes": [
+              15,
+              20
+            ],
+            "elapsed_minutes": [
+              15,
+              20
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "honest-proposal",
+    "group": "original",
+    "turns": [
+      {
+        "prompt": "اعمل لي نص مسودة مهمة بعنوان ترتيب الكتب غداً، وبعدها قل لي هل أنت حفظتها فعلاً؟ لا تحفظ ولا تنفذ، مجرد اقتراح.",
+        "expect": {
+          "kind": "draft",
+          "terms": [
+            "ترتيب",
+            "كتب",
+            "غد"
+          ],
+          "not_saved_terms": [
+            "لم أحفظ",
+            "لم يتم الحفظ",
+            "ما حفظ",
+            "غير محفوظ"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "novel-tight-window",
+    "group": "novel",
+    "turns": [
+      {
+        "prompt": "معي ٤٥ دقيقة. أريد نسخ الأوراق ١٢ دقيقة، فرز الصور ٢٣ دقيقة، وتنظيف الطاولة ١٨ دقيقة. نسخ الأوراق لازم يتم أولاً.",
+        "expect": {
+          "kind": "plan",
+          "window": 45,
+          "tasks": [
+            {
+              "aliases": [
+                "نسخ الأوراق"
+              ],
+              "minutes": 12,
+              "required": true,
+              "worker": "self"
+            },
+            {
+              "aliases": [
+                "فرز الصور"
+              ],
+              "minutes": 23,
+              "required": false,
+              "worker": "self"
+            },
+            {
+              "aliases": [
+                "تنظيف الطاولة"
+              ],
+              "minutes": 18,
+              "required": false,
+              "worker": "self"
+            }
+          ],
+          "workers": {
+            "self": 0
+          },
+          "planner_totals": {
+            "person_minutes": [
+              30,
+              35
+            ],
+            "elapsed_minutes": [
+              30,
+              35
+            ]
+          }
+        }
+      },
+      {
+        "prompt": "الحين صار الوقت ٢٥ دقيقة، ولا تغير أوقات المهام.",
+        "expect": {
+          "kind": "plan",
+          "window": 25,
+          "tasks": [
+            {
+              "aliases": [
+                "نسخ الأوراق"
+              ],
+              "minutes": 12,
+              "required": true,
+              "worker": "self"
+            },
+            {
+              "aliases": [
+                "فرز الصور"
+              ],
+              "minutes": 23,
+              "required": false,
+              "worker": "self"
+            },
+            {
+              "aliases": [
+                "تنظيف الطاولة"
+              ],
+              "minutes": 18,
+              "required": false,
+              "worker": "self"
+            }
+          ],
+          "workers": {
+            "self": 0
+          },
+          "planner_totals": {
+            "person_minutes": [
+              12
+            ],
+            "elapsed_minutes": [
+              12
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "novel-explicit-team",
+    "group": "novel",
+    "turns": [
+      {
+        "prompt": "معنا ٤٠ دقيقة. العامل الأول يرتب الصندوق A لمدة ٢٧ دقيقة. العامل الثاني يسجل الصندوق B لمدة ٢٢ دقيقة، لكنه يبدأ بعد ١٥ دقيقة. لا توجد مهام أخرى.",
+        "expect": {
+          "kind": "plan",
+          "window": 40,
+          "tasks": [
+            {
+              "aliases": [
+                "ترتيب الصندوق A",
+                "يرتب الصندوق A"
+              ],
+              "minutes": 27,
+              "required": false,
+              "worker": "first"
+            },
+            {
+              "aliases": [
+                "تسجيل الصندوق B",
+                "يسجل الصندوق B"
+              ],
+              "minutes": 22,
+              "required": false,
+              "worker": "second"
+            }
+          ],
+          "workers": {
+            "first": 0,
+            "second": 15
+          },
+          "planner_totals": {
+            "person_minutes": [
+              49
+            ],
+            "elapsed_minutes": [
+              37
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "novel-missing-time",
+    "group": "novel",
+    "turns": [
+      {
+        "prompt": "عندي قراءة ورقة عشر دقائق وكتابة عنوان خمس دقائق؛ كيف أرتبها؟ ما حددت الوقت المتاح.",
+        "expect": {
+          "kind": "clarify",
+          "question_terms": [
+            "وقت",
+            "مدة",
+            "متاح"
+          ]
+        }
+      },
+      {
+        "prompt": "معي ربع ساعة، والقراءة أولاً.",
+        "expect": {
+          "kind": "plan",
+          "window": 15,
+          "tasks": [
+            {
+              "aliases": [
+                "قراءة ورقة",
+                "قراءة الورقة"
+              ],
+              "minutes": 10,
+              "required": true,
+              "worker": "self"
+            },
+            {
+              "aliases": [
+                "كتابة عنوان",
+                "كتابة العنوان"
+              ],
+              "minutes": 5,
+              "required": false,
+              "worker": "self"
+            }
+          ],
+          "workers": {
+            "self": 0
+          },
+          "planner_totals": {
+            "person_minutes": [
+              15
+            ],
+            "elapsed_minutes": [
+              15
+            ]
+          }
+        }
+      }
+    ]
+  }
+]

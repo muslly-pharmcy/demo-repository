@@ -1,0 +1,12 @@
+{
+  "llama_commit": "a7a98e0fffed794396b3fbad4dcdbbc184963645",
+  "model": {
+    "repository": "Qwen/Qwen3-4B-GGUF",
+    "original": "Qwen/Qwen3-4B",
+    "revision": "a9a60d009fa7ff9606305047c2bf77ac25dbec49",
+    "filename": "Qwen3-4B-Q4_K_M.gguf",
+    "sha256": "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5",
+    "bytes": 2497280256,
+    "license": "Apache-2.0"
+  }
+}

@@ -1,0 +1,39 @@
+name: Musaly hybrid model evaluation (source prototype)
+on:
+  push:
+    branches: [experiment/musaly-ai-secretary]
+    paths: ['.github/workflows/musaly-qwen-hybrid-eval.yml']
+  workflow_dispatch:
+    inputs:
+      confirm_public_synthetic:
+        description: Confirm standard public-repository runner and synthetic prompts only
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: musaly-synthetic-qwen-eval
+  cancel-in-progress: false
+jobs:
+  eval:
+    if: ${{ github.repository_id == '1310508665' && github.event.repository.private == false && github.ref == 'refs/heads/experiment/musaly-ai-secretary' && github.run_attempt == 1 && ((github.event_name == 'push' && github.event.before == 'a885424a560226c4bc7fb6fc38f9bc628a74d906') || (github.event_name == 'workflow_dispatch' && inputs.confirm_public_synthetic)) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 46
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify parser and pinned Java planner without model
+        working-directory: musaly-secretary/eval/hybrid
+        run: python3 -m unittest -v test_hybrid.py
+      - name: Run exact verified model with synthetic-only evaluation
+        working-directory: musaly-secretary/eval/hybrid
+        run: python3 evaluate.py --run
+      - name: Retain structured final answers and scores only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: synthetic-hybrid-qwen3-4b
+          path: musaly-secretary/eval/hybrid/evidence/*.json
+          if-no-files-found: warn
+          retention-days: 3
