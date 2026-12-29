@@ -1,0 +1,46 @@
+name: Musaly synthetic Arabic CPU check
+on:
+  push:
+    branches: [experiment/musaly-offline-060]
+    paths: ['offline-qa/**', '.github/workflows/musaly-offline-smoke.yml']
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: ggml-org/llama.cpp
+          ref: 2da0b02475e852c933bc6613ca86b9a2161440ee
+          persist-credentials: false
+          path: upstream-llama
+      - name: Compile CPU bridge and synthetic harness
+        run: |
+          set -euo pipefail
+          src=musaly-secretary-native-generation-probe/app/src/main
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/classes" "$src"/java/com/musaly/nativechat/{LocalNative,ModelImportCore,VerifiedModelFile}.java offline-qa/LocalSmoke.java
+          export CPLUS_INCLUDE_PATH="$JAVA_HOME/include:$JAVA_HOME/include/linux"
+          cmake -S "$src/cpp" -B "$RUNNER_TEMP/native" -DMUSALY_SMALL=ON -DLLAMA_SOURCE="$GITHUB_WORKSPACE/upstream-llama" -DCMAKE_BUILD_TYPE=Release
+          cmake --build "$RUNNER_TEMP/native" --target musaly_local_dialogue -j 4
+      - name: Verify public Qwen file and test with a synthetic prompt only
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          src=Path("musaly-secretary/app/src/main/java/com/musaly/secretary/ConversationSession.java").read_text()
+          system=src.split("String SYSTEM =",1)[1].split(";",1)[0]
+          text="".join(re.findall(r'"([^"]+)"',system))
+          assert len(text)>300
+          Path("prompt.txt").write_text(text)
+          PY
+          model="$RUNNER_TEMP/qwen.gguf"
+          trap 'rm -f "$model"' EXIT
+          curl --fail --location --proto '=https' --retry 2 --max-time 240 --max-filesize 639446688 'https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q8_0.gguf' -o "$model"
+          echo "9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031  $model" | sha256sum -c -
+          timeout 240 java -Djava.library.path="$RUNNER_TEMP/native" -cp "$RUNNER_TEMP/classes" com.musaly.nativechat.LocalSmoke "$model" prompt.txt
