@@ -401,7 +401,7 @@ public class MainActivity extends Activity {
   private void runCommand(String text) {
     voice.stop();
     if (text.length()>500) { issue("الأمر طويل. اختصره إلى ٥٠٠ حرف أو أقل."); return; }
-    lastCommand.setText("أنت  •  " + text);
+    lastCommand.setText(getString(R.string.last_command, text));
     lastCommand.setVisibility(View.VISIBLE);
     Assistant a = Assistant.parse(text);
     switch(a.action) {
@@ -458,7 +458,9 @@ public class MainActivity extends Activity {
   @Override protected void onDestroy() { voice.close(); super.onDestroy(); }
 
   private void requestNotifications() {
-    requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 1);
+    if (Build.VERSION.SDK_INT >= 33) {
+      requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 1);
+    }
   }
 
   @Override protected void onResume() {
@@ -487,7 +489,7 @@ public class MainActivity extends Activity {
 
   private void configureReminders() {
     if (Build.VERSION.SDK_INT >= 33
-            && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != 0
+            && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
             && (!getPreferences(MODE_PRIVATE).getBoolean("asked",false)
                 || shouldShowRequestPermissionRationale(android.Manifest.permission.POST_NOTIFICATIONS))) {
       getPreferences(MODE_PRIVATE).edit().putBoolean("asked",true).apply();
@@ -533,8 +535,8 @@ public class MainActivity extends Activity {
       else if (d.done) done++;
       else open++;
     }
-    totals.setText("مهام مفتوحة " + open + "  •  منجزة " + done + "  •  مسودات " + debts);
-    count.setText("قائمتي   •   مفتوحة " + open + "   |   منجزة " + done + "   |   مسودات " + debts);
+    totals.setText(getString(R.string.task_totals, open, done, debts));
+    count.setText(getString(R.string.task_list_totals, open, done, debts));
     visibleDrafts = DraftQuery.select(drafts,taskFilter.getSelectedItemPosition(),taskSearch.getText().toString());
     empty.setText(drafts.isEmpty() ? "قائمتك فارغة. أضف أول مهمة من الحقل أعلاه." :
         "لا توجد عناصر مطابقة للبحث أو التصفية.");

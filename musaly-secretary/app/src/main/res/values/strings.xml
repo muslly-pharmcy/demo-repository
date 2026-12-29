@@ -1,0 +1,5 @@
+<resources>
+    <string name="last_command">أنت  •  %1$s</string>
+    <string name="task_totals">مهام مفتوحة %1$d  •  منجزة %2$d  •  مسودات %3$d</string>
+    <string name="task_list_totals">قائمتي   •   مفتوحة %1$d   |   منجزة %2$d   |   مسودات %3$d</string>
+</resources>
