@@ -1,0 +1,137 @@
+{
+  "schema": 1,
+  "tasks": [
+    {
+      "id": "P0",
+      "goal": "Repository recovery and inventory",
+      "status": "TESTED",
+      "evidence": "Exact baseline f6baab830102fbb1d6fee49b357da45b2aa6d74a, 18 project files inventoried plus workflow; focused source review performed; no full device audit.",
+      "dependencies": [],
+      "rollback": "Keep predecessor commit and user data; use reviewed forward correction or same-signature update."
+    },
+    {
+      "id": "P1",
+      "goal": "Build and quality gates",
+      "status": "IMPLEMENTED",
+      "evidence": "Baseline CI passed; candidate signature/package/launcher checks added; candidate CI pending.",
+      "dependencies": [
+        "P0"
+      ],
+      "rollback": "Keep predecessor commit and user data; use reviewed forward correction or same-signature update."
+    },
+    {
+      "id": "P2",
+      "goal": "Local intent engine",
+      "status": "TESTED",
+      "evidence": "19/19 standalone adapter cases; actual Android Gradle pending; general AI provider not configured.",
+      "dependencies": [
+        "P1"
+      ],
+      "rollback": "Keep predecessor commit and user data; use reviewed forward correction or same-signature update."
+    },
+    {
+      "id": "P3",
+      "goal": "Persistent task/memory context",
+      "status": "IMPLEMENTED",
+      "evidence": "Existing private unencrypted prefs preserved; search/filter implemented. Structured encrypted memory, migration/export/restore not implemented.",
+      "dependencies": [
+        "P2"
+      ],
+      "rollback": "Keep predecessor commit and user data; use reviewed forward correction or same-signature update."
+    },
+    {
+      "id": "P4",
+      "goal": "Arabic voice",
+      "status": "IMPLEMENTED",
+      "evidence": "Explicit separate speech notice and opt-in TTS; stop speech. Device Arabic service and offline voice not verified.",
+      "dependencies": [
+        "P3"
+      ],
+      "rollback": "Keep predecessor commit and user data; use reviewed forward correction or same-signature update."
+    },
+    {
+      "id": "P5",
+      "goal": "Tasks and reminders",
+      "status": "IMPLEMENTED",
+      "evidence": "Local CRUD, search, filters, existing Aden reviews and pause/resume; custom alarm, notification delivery/reboot and OS constraints need testing.",
+      "dependencies": [
+        "P4"
+      ],
+      "rollback": "Keep predecessor commit and user data; use reviewed forward correction or same-signature update."
+    },
+    {
+      "id": "P6",
+      "goal": "Phone services",
+      "status": "PENDING",
+      "evidence": "Only user-initiated Android actions may be added; no sending or hidden controls.",
+      "dependencies": [],
+      "rollback": "Keep predecessor commit and user data; use reviewed forward correction or same-signature update."
+    },
+    {
+      "id": "P7",
+      "goal": "Integrations",
+      "status": "PENDING",
+      "evidence": "Read-only public links and authorized scoped APIs only; no production credentials or data.",
+      "dependencies": [],
+      "rollback": "Keep predecessor commit and user data; use reviewed forward correction or same-signature update."
+    },
+    {
+      "id": "P8",
+      "goal": "UX and design",
+      "status": "IMPLEMENTED",
+      "evidence": "Functional search, filters and controls; broader screens, RTL/layout and accessibility device checks pending.",
+      "dependencies": [],
+      "rollback": "Keep predecessor commit and user data; use reviewed forward correction or same-signature update."
+    },
+    {
+      "id": "P9",
+      "goal": "Performance and offline",
+      "status": "PENDING",
+      "evidence": "Local parser works without internet; actual start/memory/battery measurements pending.",
+      "dependencies": [
+        "P8"
+      ],
+      "rollback": "Keep predecessor commit and user data; use reviewed forward correction or same-signature update."
+    },
+    {
+      "id": "P10",
+      "goal": "Privacy",
+      "status": "IMPLEMENTED",
+      "evidence": "Speech off until opt-in, no new permissions; private prefs unencrypted; no full privacy/device audit.",
+      "dependencies": [
+        "P9"
+      ],
+      "rollback": "Keep predecessor commit and user data; use reviewed forward correction or same-signature update."
+    },
+    {
+      "id": "P11",
+      "goal": "Testing",
+      "status": "TESTED",
+      "evidence": "18 standalone assertions + 19 focused adapter tests; overlap possible; do not sum as unique comprehensive tests. Android CI/device pending.",
+      "dependencies": [
+        "P10"
+      ],
+      "rollback": "Keep predecessor commit and user data; use reviewed forward correction or same-signature update."
+    },
+    {
+      "id": "P12",
+      "goal": "Signing/APK",
+      "status": "IMPLEMENTED",
+      "evidence": "Candidate build verification workflow added. Stable signing, upgrade compatibility and install pending.",
+      "dependencies": [
+        "P11"
+      ],
+      "rollback": "Keep predecessor commit and user data; use reviewed forward correction or same-signature update."
+    },
+    {
+      "id": "P13",
+      "goal": "Independent review",
+      "status": "TESTED",
+      "evidence": "Independent source review for local changes; independent binary/device review pending.",
+      "dependencies": [
+        "P12"
+      ],
+      "rollback": "Keep predecessor commit and user data; use reviewed forward correction or same-signature update."
+    }
+  ]
+}

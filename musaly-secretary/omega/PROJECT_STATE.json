@@ -1,0 +1,15 @@
+{
+  "baseline_commit": "f6baab830102fbb1d6fee49b357da45b2aa6d74a",
+  "baseline_ci_run": 52421409709,
+  "candidate_version": "0.5.0",
+  "version_code": 5,
+  "channel": "beta",
+  "application_id": "com.musaly.secretary.voice",
+  "target_android": "13 / LT X9",
+  "current_commit": "resolve checked-out commit; never fabricate",
+  "candidate_ci": "pending",
+  "physical_install": "not_tested",
+  "stable_release": false,
+  "sensitive_data_allowed": false,
+  "external_ai_enabled": false
+}

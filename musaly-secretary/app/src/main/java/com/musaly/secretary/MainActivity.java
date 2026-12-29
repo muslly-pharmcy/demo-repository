@@ -23,9 +23,11 @@ public class MainActivity extends Activity {
   private static final int INK = 0xff123740, TEAL = 0xff006e63, GRAY = 0xff46646e,
           MINT = 0xffdcf5ed, PAPER = 0xffffffff, NAVY = 0xff073d47;
   private final ArrayList<Draft> drafts = new ArrayList<>();
-  private Button reminderSettings;
+  private Button reminderSettings, reminderToggle;
   private TextView count, empty;
-  private EditText entry;
+  private EditText entry, taskSearch;
+  private Spinner taskFilter;
+  private java.util.List<Draft> visibleDrafts = java.util.Collections.emptyList();
   private BaseAdapter adapter;
 
   private int dp(int value) {
@@ -89,7 +91,7 @@ public class MainActivity extends Activity {
   private Button sound;
   private VoiceOrb orb;
   private ArabicVoice voice;
-  private boolean playing, audible;
+  private boolean playing, audible, awaitingRecognizer;
   private int page;
   private static final int LISTEN = 41;
 
@@ -101,7 +103,9 @@ public class MainActivity extends Activity {
 
   @Override public void onCreate(Bundle state) {
     super.onCreate(state);
-    audible = getPreferences(MODE_PRIVATE).getBoolean("speak",true);
+    audible = getPreferences(MODE_PRIVATE).getBoolean("speakConsentV1",false)
+        && getPreferences(MODE_PRIVATE).getBoolean("speak",false);
+    awaitingRecognizer = state != null && state.getBoolean("awaitingRecognizer",false);
     LinearLayout root = box(false,0,0);
     root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
     root.setBackgroundColor(0xfff2f7f7);
@@ -121,11 +125,22 @@ public class MainActivity extends Activity {
     sound = button(brand,"",MINT,TEAL,4);
     sound.setLayoutParams(new LinearLayout.LayoutParams(dp(92),-2));
     sound.setOnClickListener(v -> {
-      audible = !audible;
-      getPreferences(MODE_PRIVATE).edit().putBoolean("speak",audible).apply();
-      updateSound();
-      if (audible) { showPage(0); answer("تم تشغيل الرد الصوتي."); }
-      else voice.stop();
+      if (audible) {
+        audible = false;
+        getPreferences(MODE_PRIVATE).edit().putBoolean("speak",false).apply();
+        voice.stop();
+        updateSound();
+      } else {
+        new AlertDialog.Builder(this).setTitle("تفعيل الرد الصوتي")
+          .setMessage("يستخدم الرد خدمة تحويل النص إلى كلام المثبّتة في هاتفك. قد تعالج الخدمة النص عبر الإنترنت. تجنّب بيانات المرضى والمعلومات المالية الحساسة. يمكنك إيقاف الصوت في أي وقت.")
+          .setNegativeButton("إلغاء",null).setPositiveButton("تفعيل",(d,i) -> {
+            audible = true;
+            getPreferences(MODE_PRIVATE).edit().putBoolean("speakConsentV1",true).putBoolean("speak",true).apply();
+            updateSound();
+            showPage(0);
+            answer("تم تشغيل الرد الصوتي.");
+          }).show();
+      }
     });
     updateSound();
 
@@ -198,6 +213,11 @@ public class MainActivity extends Activity {
     }
     reminderSettings = button(schedule,"",0xff15535b,PAPER,14);
     reminderSettings.setOnClickListener(v -> configureReminders());
+    reminderToggle = button(schedule,"",MINT,TEAL,8);
+    reminderToggle.setOnClickListener(v -> {
+      ReminderReceiver.setRequested(this,!ReminderReceiver.requested(this));
+      refreshReminders();
+    });
     label(schedule,"تنبيه عام لمراجعة القائمة في كل موعد. كتابة وقت داخل مهمة لا تنشئ منبّهًا خاصًا بها.",15,PAPER,14);
     label(schedule,"إذا كانت النسخة القديمة مثبّتة، أوقف إشعاراتها لتجنّب التكرار.",14,0xffaff3df,12);
 
@@ -221,6 +241,28 @@ public class MainActivity extends Activity {
     button(actions,"مسودة دين",0xffffefd6,0xff774308,8).setOnClickListener(v -> add(true));
     label(editor,"تجنّب بيانات المرضى والمعلومات المالية الحساسة.",13,GRAY,8);
     count = label(tasks,"",16,INK,16);
+    taskSearch = place(tasks,new EditText(this),8);
+    taskSearch.setHint("بحث في قائمتك");
+    taskSearch.setContentDescription("بحث في قائمتك");
+    taskSearch.setSingleLine();
+    taskSearch.setTextColor(INK);
+    taskSearch.setHintTextColor(GRAY);
+    taskSearch.setFilters(new InputFilter[]{new InputFilter.LengthFilter(200)});
+    taskFilter = place(tasks,new Spinner(this),8);
+    taskFilter.setContentDescription("تصفية القائمة");
+    ArrayAdapter<String> filters = new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,
+        new String[]{"كل العناصر","مهام مفتوحة","مهام منجزة","مسودات دين"});
+    filters.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+    taskFilter.setAdapter(filters);
+    taskSearch.addTextChangedListener(new android.text.TextWatcher() {
+      public void beforeTextChanged(CharSequence s,int start,int count,int after) {}
+      public void onTextChanged(CharSequence s,int start,int before,int count) { if (adapter!=null) render(); }
+      public void afterTextChanged(android.text.Editable e) {}
+    });
+    taskFilter.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+      public void onItemSelected(AdapterView<?> parent,View view,int position,long id) { if (adapter!=null) render(); }
+      public void onNothingSelected(AdapterView<?> parent) {}
+    });
     empty = label(tasks,"قائمتك فارغة. أضف أول مهمة من الحقل أعلاه.",15,GRAY,8);
     list.addHeaderView(header,null,false);
 
@@ -240,11 +282,16 @@ public class MainActivity extends Activity {
       command.setText(state.getString("command",""));
       entry.setText(state.getString("entry",""));
       response.setText(state.getString("reply",response.getText().toString()));
+      taskSearch.setText(state.getString("taskSearch",""));
+      taskFilter.setSelection(Math.max(0,Math.min(3,state.getInt("taskFilter",0))));
     }
   }
 
   @Override protected void onSaveInstanceState(Bundle state) {
     state.putInt("tab",page);
+    state.putBoolean("awaitingRecognizer",awaitingRecognizer);
+    state.putString("taskSearch",taskSearch.getText().toString());
+    state.putInt("taskFilter",taskFilter.getSelectedItemPosition());
     state.putString("command",command.getText().toString());
     state.putString("entry",entry.getText().toString());
     state.putString("reply",response.getText().toString());
@@ -289,6 +336,7 @@ public class MainActivity extends Activity {
 
   private void listen() {
     if (playing) { voice.stop(); return; }
+    if (awaitingRecognizer) return;
     if (!getPreferences(MODE_PRIVATE).getBoolean("voiceNotice",false)) {
       new AlertDialog.Builder(this).setTitle("التحدث إلى المصلي")
         .setMessage("يفتح الميكروفون خدمة التعرّف على الكلام في هاتفك. قد تستخدم خدمات الصوت الإنترنت لمعالجة كلامك أو قراءة الرد. تجنّب بيانات المرضى والمعلومات المالية الحساسة.")
@@ -307,15 +355,20 @@ public class MainActivity extends Activity {
         .putExtra(RecognizerIntent.EXTRA_LANGUAGE,"ar-SA")
         .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,1)
         .putExtra(RecognizerIntent.EXTRA_PROMPT,"قل أمرك بالعربية");
-    try { startActivityForResult(speech,LISTEN); }
+    try {
+      awaitingRecognizer = true;
+      startActivityForResult(speech,LISTEN);
+    }
     catch (ActivityNotFoundException | SecurityException missing) {
+      awaitingRecognizer = false;
       issue("خدمة التعرّف على الكلام غير متاحة. فعّلها في هاتفك أو استخدم ميكروفون لوحة المفاتيح في حقل الأمر.");
     }
   }
 
   @Override protected void onActivityResult(int request,int result,Intent intent) {
     super.onActivityResult(request,result,intent);
-    if (request != LISTEN) return;
+    if (request != LISTEN || !awaitingRecognizer) return;
+    awaitingRecognizer = false;
     ArrayList<String> phrases = result==RESULT_OK && intent!=null
         ? intent.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS) : null;
     if (phrases==null || phrases.isEmpty() || phrases.get(0)==null || phrases.get(0).trim().isEmpty()) {
@@ -395,12 +448,13 @@ public class MainActivity extends Activity {
   }
 
   private String reminderText() {
+    if (!ReminderReceiver.requested(this)) return "التذكيرات متوقفة في التطبيق. استأنفها من التذكيرات.";
     if (!ReminderReceiver.enabled(this)) return "الإشعارات متوقفة. فعّلها من التذكيرات.";
     return "التذكير القادم " + Assistant.next(java.time.Instant.now())
         + (ReminderReceiver.exact(this) ? "." : " وقد يتأخر.");
   }
 
-  @Override protected void onStop() { voice.stop(); super.onStop(); }
+  @Override protected void onPause() { if (voice!=null) voice.stop(); super.onPause(); }
   @Override protected void onDestroy() { voice.close(); super.onDestroy(); }
 
   private void requestNotifications() {
@@ -422,8 +476,12 @@ public class MainActivity extends Activity {
     nextTime.setText(reminderText());
     boolean enabled = ReminderReceiver.enabled(this);
     boolean exact = ReminderReceiver.exact(this);
-    reminderSettings.setText(!enabled ? "الإشعارات متوقفة  •  تفعيل" :
+    boolean requested = ReminderReceiver.requested(this);
+    reminderSettings.setText(!requested ? "التذكيرات متوقفة في التطبيق" :
+            !enabled ? "الإشعارات متوقفة  •  تفعيل" :
             !exact ? "قد تتأخر التنبيهات  •  تفعيل الدقة" : "التذكيرات مفعّلة  •  الإعدادات");
+    reminderSettings.setEnabled(requested);
+    reminderToggle.setText(requested ? "إيقاف التذكيرات مؤقتًا" : "استئناف التذكيرات");
     reminderSettings.setTextColor(enabled && exact ? 0xffb8f7df : 0xffffdc99);
   }
 
@@ -469,14 +527,18 @@ public class MainActivity extends Activity {
   }
 
   private void render() {
-    int tasks = 0, debts = 0;
+    int open = 0, done = 0, debts = 0;
     for (Draft d : drafts) {
       if (d.debt) debts++;
-      else if (!d.done) tasks++;
+      else if (d.done) done++;
+      else open++;
     }
-    totals.setText("مهام مفتوحة   " + tasks + "      •      مسودات   " + debts);
-    count.setText("قائمتي   •   مهام مفتوحة " + tasks + "   |   مسودات " + debts);
-    empty.setVisibility(drafts.isEmpty() ? View.VISIBLE : View.GONE);
+    totals.setText("مهام مفتوحة " + open + "  •  منجزة " + done + "  •  مسودات " + debts);
+    count.setText("قائمتي   •   مفتوحة " + open + "   |   منجزة " + done + "   |   مسودات " + debts);
+    visibleDrafts = DraftQuery.select(drafts,taskFilter.getSelectedItemPosition(),taskSearch.getText().toString());
+    empty.setText(drafts.isEmpty() ? "قائمتك فارغة. أضف أول مهمة من الحقل أعلاه." :
+        "لا توجد عناصر مطابقة للبحث أو التصفية.");
+    empty.setVisibility(visibleDrafts.isEmpty() ? View.VISIBLE : View.GONE);
     adapter.notifyDataSetChanged();
   }
 
@@ -508,8 +570,8 @@ public class MainActivity extends Activity {
   }
 
   private class DraftAdapter extends BaseAdapter {
-    @Override public int getCount() { return page==1 ? drafts.size() : 0; }
-    @Override public Draft getItem(int position) { return drafts.get(getCount()-1-position); }
+    @Override public int getCount() { return page==1 ? visibleDrafts.size() : 0; }
+    @Override public Draft getItem(int position) { return visibleDrafts.get(position); }
     @Override public long getItemId(int position) { return position; }
 
     @Override public View getView(int position, View recycled, ViewGroup parent) {
@@ -522,7 +584,7 @@ public class MainActivity extends Activity {
       row.done.setVisibility(d.debt ? View.GONE : View.VISIBLE);
       row.done.setChecked(d.done);
       row.done.setContentDescription((d.done ? "إعادة فتح " : "إنجاز ") + d.text);
-      row.done.setOnClickListener(v -> { d.done = row.done.isChecked(); save(); });
+      row.done.setOnClickListener(v -> { if (!d.debt) { d.done = row.done.isChecked(); save(); } });
       row.menu.setContentDescription("خيارات " + d.text);
       row.menu.setOnClickListener(v -> options(d));
       return row.root;

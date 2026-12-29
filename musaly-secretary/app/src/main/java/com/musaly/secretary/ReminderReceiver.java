@@ -22,7 +22,20 @@ public final class ReminderReceiver extends BroadcastReceiver {
                 || context.getSystemService(AlarmManager.class).canScheduleExactAlarms();
     }
 
+    // Preserve previously scheduled reminders on upgrade; the new app-local
+    // pause is independent of the system notification permission.
+    static boolean requested(Context context) {
+        return context.getSharedPreferences("reminders", Context.MODE_PRIVATE)
+                .getBoolean("requested", true);
+    }
+
+    static void setRequested(Context context, boolean requested) {
+        context.getSharedPreferences("reminders", Context.MODE_PRIVATE)
+                .edit().putBoolean("requested", requested).apply();
+    }
+
     static boolean enabled(Context context) {
+        if (!requested(context)) return false;
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         NotificationChannel channel = manager.getNotificationChannel(CHANNEL);
         return manager.areNotificationsEnabled()

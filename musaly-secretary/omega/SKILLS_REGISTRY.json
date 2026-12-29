@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "kind": "project role contracts and reusable skill references; not installed or active agents",
+  "skills": [
+    {
+      "name": "Android Build Repair",
+      "responsibility": "verify SDK/JDK/Gradle and build",
+      "boundary": "Local development and tests only; no external actions, secrets, production data or autonomous privileges",
+      "acceptance": "actual CI logs, package and signature output"
+    },
+    {
+      "name": "Arabic Local Intent",
+      "responsibility": "review locally supported phrases",
+      "boundary": "Local development and tests only; no external actions, secrets, production data or autonomous privileges",
+      "acceptance": "contract tests; ambiguous commands require review"
+    },
+    {
+      "name": "Voice Consent and Playback",
+      "responsibility": "explicit user-initiated input/output",
+      "boundary": "Local development and tests only; no external actions, secrets, production data or autonomous privileges",
+      "acceptance": "no voice before informed opt-in; stop playback"
+    },
+    {
+      "name": "Task Persistence",
+      "responsibility": "preserve existing drafts and search",
+      "boundary": "Local development and tests only; no external actions, secrets, production data or autonomous privileges",
+      "acceptance": "restart/upgrade tests with non-sensitive synthetic data"
+    },
+    {
+      "name": "Reminder Reliability",
+      "responsibility": "Aden schedule and permission states",
+      "boundary": "Local development and tests only; no external actions, secrets, production data or autonomous privileges",
+      "acceptance": "real delivery/reboot/Doze documented separately"
+    },
+    {
+      "name": "Release Verification",
+      "responsibility": "separate debug, signing and install",
+      "boundary": "Local development and tests only; no external actions, secrets, production data or autonomous privileges",
+      "acceptance": "artifact SHA, certificate comparison, real device record"
+    },
+    {
+      "name": "Independent Review",
+      "responsibility": "review source and test scope",
+      "boundary": "Local development and tests only; no external actions, secrets, production data or autonomous privileges",
+      "acceptance": "exact commit and labeled evidence"
+    }
+  ]
+}

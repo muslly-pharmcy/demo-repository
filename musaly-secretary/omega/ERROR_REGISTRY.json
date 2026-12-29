@@ -1,0 +1,37 @@
+{
+  "items": [
+    {
+      "id": "VOICE-001",
+      "issue": "Spoken replies enabled before explicit notice",
+      "status": "IMPLEMENTED",
+      "paths": [
+        "app/src/main/java/com/musaly/secretary/MainActivity.java",
+        "app/src/main/java/com/musaly/secretary/ArabicVoice.java"
+      ],
+      "gate": "CI and phone"
+    },
+    {
+      "id": "TASK-001",
+      "issue": "Limited Arabic intents and no filters",
+      "status": "TESTED",
+      "paths": [
+        "app/src/main/java/com/musaly/secretary/MainActivity.java",
+        "app/src/main/java/com/musaly/secretary/Assistant.java",
+        "app/src/main/java/com/musaly/secretary/DraftQuery.java"
+      ],
+      "gate": "Android UI"
+    },
+    {
+      "id": "RELEASE-001",
+      "issue": "Build artifact alone did not prove launcher/signature",
+      "status": "IMPLEMENTED",
+      "gate": "candidate CI"
+    },
+    {
+      "id": "RELEASE-002",
+      "issue": "Debug key may differ from previous install",
+      "status": "BLOCKED",
+      "gate": "compare installed/previous and candidate certificate; preserve data"
+    }
+  ]
+}

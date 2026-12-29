@@ -41,16 +41,25 @@ final class ArabicVoice {
     }
     void speak(String message) {
         if (!ready || closed) { listener.state(false,issue); return; }
-        if (engine.speak(message,TextToSpeech.QUEUE_FLUSH,null,String.valueOf(++sequence)) == TextToSpeech.ERROR)
+        try {
+            int result = engine.speak(message,TextToSpeech.QUEUE_FLUSH,null,String.valueOf(++sequence));
+            // The stop control must work while queued, not just after onStart.
+            listener.state(result == TextToSpeech.SUCCESS,result == TextToSpeech.SUCCESS ? null : UNAVAILABLE);
+        } catch (RuntimeException unavailable) {
             listener.state(false,UNAVAILABLE);
+        }
     }
     void stop() {
         sequence++;
-        if (ready) engine.stop();
+        if (ready && engine!=null) {
+            try { engine.stop(); } catch (RuntimeException ignored) { /* service stopped */ }
+        }
         listener.state(false,null);
     }
     void close() {
         closed = true;
-        if (engine != null) engine.shutdown();
+        if (engine != null) {
+            try { engine.shutdown(); } catch (RuntimeException ignored) { /* service closed */ }
+        }
     }
 }

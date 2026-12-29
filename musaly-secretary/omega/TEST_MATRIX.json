@@ -1,0 +1,27 @@
+{
+  "baseline_ci": {
+    "run": 52421409709,
+    "unit_build": "pass",
+    "physical_device": "not_run"
+  },
+  "candidate": {
+    "standalone_core_assertions": 18,
+    "focused_intent_tests": {
+      "pass": 19,
+      "fail": 0,
+      "runner": "local Java reflection adapter; not Gradle JUnit"
+    },
+    "android_junit": "pending",
+    "android_lint": "pending",
+    "apk_build": "pending",
+    "signature": "pending",
+    "phone_install": "not_run",
+    "rtl_small_and_large": "not_run",
+    "tts_arabic": "not_run",
+    "microphone_permission": "not_run",
+    "notifications_and_reboot": "not_run",
+    "data_upgrade": "not_run",
+    "performance": "not_run",
+    "network_offline": "not_run"
+  }
+}

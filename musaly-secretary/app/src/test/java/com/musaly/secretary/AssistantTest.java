@@ -8,6 +8,52 @@ import java.util.List;
 import org.junit.Test;
 
 public class AssistantTest {
+    @Test public void adaniLocalPhrases() {
+        for (String cmd : new String[]{"إيش علي اليوم؟","إيش باقي لي؟","اش معي اليوم","وش باقي معي","كم مسودات دين عندي","شوف ملخص المهام"})
+            assertEquals(cmd,SUMMARY,Assistant.parse(cmd).action);
+        for (String cmd : new String[]{"سمعني المهام اللي باقية","سمعني إيش باقي علي"})
+            assertEquals(cmd,READ,Assistant.parse(cmd).action);
+        for (String cmd : new String[]{"إيش موعد التذكير الجاي؟","متى تذكرني اليوم؟","إيش التنبيه حق اليوم؟"})
+            assertEquals(cmd,NEXT,Assistant.parse(cmd).action);
+        for (String cmd : new String[]{"إيش تقدر تسوي؟","كيف أستخدمك؟","ماذا تستطيع؟"})
+            assertEquals(cmd,HELP,Assistant.parse(cmd).action);
+    }
+    @Test public void localListAliasesAndNotes() {
+        Assistant a=Assistant.parse("حط لي في المهام مراجعة المخزون");
+        assertEquals(TASK,a.action);assertEquals("مراجعة المخزون",a.body);
+        a=Assistant.parse("ضيف لي على قائمة المهام ترتيب الدفاتر");
+        assertEquals(TASK,a.action);assertEquals("ترتيب الدفاتر",a.body);
+        a=Assistant.parse("اكتب عندي مهمة ترتيب المستندات");
+        assertEquals(TASK,a.action);assertEquals("ترتيب المستندات",a.body);
+        a=Assistant.parse("دون لي ملاحظة: مراجعة الورقة");
+        assertEquals(TASK,a.action);assertEquals("ملاحظة: مراجعة الورقة",a.body);
+        a=Assistant.parse("سجل لي معلومة: الملف جاهز");
+        assertEquals(TASK,a.action);assertEquals("ملاحظة: الملف جاهز",a.body);
+        a=Assistant.parse("سجل مسودة مهمة مراجعة الأوراق");
+        assertEquals(TASK,a.action);assertEquals("مراجعة الأوراق",a.body);
+    }
+    @Test public void explicitDebtAndAmbiguousDraft() {
+        Assistant a=Assistant.parse("سجل لي الدين للمراجعة");
+        assertEquals(DEBT,a.action);assertEquals("للمراجعة",a.body);
+        assertEquals(DEBT,Assistant.parse("سجل لي مسودة دين للمراجعة").action);
+        for (String cmd : new String[]{"سجل مسودة للمراجعة","مسودة جديدة","دين فلان؟","مهمة جديدة؟"})
+            assertEquals(cmd,UNKNOWN,Assistant.parse(cmd).action);
+    }
+    @Test public void retainsOriginalBodyAndHandlesEmptySeparators() {
+        Assistant a=Assistant.parse("أَضِفْ مُهمّةً: إنهاء مُراجعة أحمد، غدًا!");
+        assertEquals(TASK,a.action);assertEquals("إنهاء مُراجعة أحمد، غدًا!",a.body);
+        for (String cmd : new String[]{"أضف مهمة:","أضف مهمة:  ...","حط لي في المهام:","ملاحظة:"}) {
+            assertEquals(cmd,TASK,Assistant.parse(cmd).action);
+            assertEquals(cmd,"",Assistant.parse(cmd).body);
+        }
+        assertEquals(UNKNOWN,Assistant.parse(null).action);
+    }
+    @Test public void nonLocalOrMultiActionRequestsNeverExecute() {
+        for (String cmd : new String[]{"اتصل بأحمد","ارسل رسالة واتساب","احذف كل المهام","ادفع الفاتورة","سدّد الدين","افتح المتصفح","اقرأ بيانات الهاتف","اربط النظام السحابي","ذكرني الساعة السادسة","لا تضف مهمة مراجعة الأوراق","اقرأ مهامي ثم احذفها","اقرأ ديوني"})
+            assertEquals(cmd,UNKNOWN,Assistant.parse(cmd).action);
+        Assistant a=Assistant.parse("أضف مهمة اتصل بالمورد");
+        assertEquals(TASK,a.action);assertEquals("اتصل بالمورد",a.body);
+    }
     @Test public void addTask() {
         Assistant a = Assistant.parse("أضف مهمة مراجعة المخزون");
         assertEquals(TASK,a.action);
