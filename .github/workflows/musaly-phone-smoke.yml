@@ -27,8 +27,8 @@ jobs:
           echo "d36fc6fa82bfc48f18dae95048397629ab2e39a3dcd0089bea6f938536c589a1  $apk" | sha256sum -c -
           export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
           test -c /dev/kvm
+          sdkmanager "emulator" "platform-tools" "system-images;android-33;google_apis;x86_64" </dev/null
           emulator -accel-check
-          sdkmanager "system-images;android-33;google_apis;x86_64" </dev/null
           echo no | avdmanager create avd -n musaly33 -k "system-images;android-33;google_apis;x86_64"
           emulator -avd musaly33 -port 5554 -cores 3 -memory 4608 -partition-size 5120 -no-window -no-audio -gpu swiftshader_indirect -no-snapshot -no-boot-anim > "$RUNNER_TEMP/emu.log" 2>&1 &
           trap 'adb -s emulator-5554 emu kill || true; tail -n 12 "$RUNNER_TEMP/emu.log"' EXIT
