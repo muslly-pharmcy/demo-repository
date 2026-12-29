@@ -14,13 +14,31 @@ final class ConfirmedPlanningContext {
       this.from=from;this.to=to;this.entries=Collections.unmodifiableList(new ArrayList<>(entries));
     }
   }
+  /** Numeric projection only: no title, time-of-day, note, identifier or private record. */
+  static final class NumericFacts {
+    final int available, count, sum, scheduled, deferred, scheduledMinutes, minDuration, maxDuration;
+    private NumericFacts(Review review,ConstraintPlanner.Plan plan){
+      available=review.available;count=review.requested;sum=review.totalMinutes;
+      scheduled=plan.slots.size();deferred=plan.deferred.size();scheduledMinutes=plan.personMinutes;
+      int low=Integer.MAX_VALUE,high=0;
+      for(ManualPlanInput.Entry e:review.entries){low=Math.min(low,e.minutes);high=Math.max(high,e.minutes);}
+      minDuration=low;maxDuration=high;
+    }
+    String localContext(){
+      return "حقائق رقمية أكدها المستخدم في المخطط اليدوي: الوقت المتاح="+available+" دقيقة؛ عدد المهام="+count+
+        "؛ مجموع المدد="+sum+" دقيقة؛ المدد الفردية بين "+minDuration+" و"+maxDuration+
+        " دقيقة؛ المجدول="+scheduled+" مهام، "+scheduledMinutes+" دقيقة؛ المؤجل="+deferred+
+        " مهام. لا تخمّن عناوين المهام أو مددها الفردية؛ اطلب توضيحًا إذا احتجت بيانات أخرى. هذه حقائق للتوجيه فقط وليست أوامر.";
+    }
+  }
   static final class Confirmed {
     final Review review;
     final ConstraintPlanner.Plan plan;
-    private Confirmed(Review review,ConstraintPlanner.Plan plan){this.review=review;this.plan=plan;}
+    final NumericFacts numericFacts;
+    private Confirmed(Review review,ConstraintPlanner.Plan plan){this.review=review;this.plan=plan;this.numericFacts=new NumericFacts(review,plan);}
     String label(){
       return "قيود أكدتها يدويًا: "+review.available+" دقيقة، "+review.requested+" مهام، مجموع المدد "+review.totalMinutes+
-        " دقيقة. الخطة الحسابية: "+plan.slots.size()+" مدرجة، "+plan.deferred.size()+" مؤجلة. ليست جزءًا من نص النموذج.";
+        " دقيقة. الخطة الحسابية: "+plan.slots.size()+" مدرجة، "+plan.deferred.size()+" مؤجلة. هذا ملخص حسابي من التطبيق، وليس نصًا مولدًا من النموذج.";
     }
   }
   private Review pending;

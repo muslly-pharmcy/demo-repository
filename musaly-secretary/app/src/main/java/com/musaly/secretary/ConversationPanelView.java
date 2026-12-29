@@ -25,6 +25,8 @@ final class ConversationPanelView extends LinearLayout {
   private final TextView modelStatus,status,device,planningScope;
   private final EditText composer;
   private final Button send,stop,clear,review,recheck;
+  private final CheckBox advisoryFacts;
+  private ConfirmedPlanningContext.NumericFacts optedFacts;
   private boolean running,stopping,closed;
   private long epoch;
   private ConversationSession.Turn reviewedDraft;
@@ -38,6 +40,8 @@ final class ConversationPanelView extends LinearLayout {
     device=text(this,"",14,GRAY,false);
     text(this,"المحادثة مؤقتة داخل التطبيق؛ لا يحفظ التطبيق الرسائل في السجلات ولا يرسلها خارجه. الرد مسودة فقط. لا تكتب بيانات المرضى أو الأسرار.",15,GRAY,false);
     planningScope=text(this,"",15,TEAL,true);
+    advisoryFacts=new CheckBox(host);advisoryFacts.setText("إضافة أرقام المخطط المؤكدة إلى الردود المحلية");advisoryFacts.setSaveEnabled(false);advisoryFacts.setChecked(false);put(this,advisoryFacts,4);
+    text(this,"اختياري: يُرسل للنموذج المحلي فقط عند الإرسال. لا يتضمن أسماء المهام. تفعيل المشاركة أو إلغاؤها أو تغيير القيود يبدأ سياق محادثة جديدًا.",13,GRAY,false);
     transcript=new LinearLayout(host);transcript.setOrientation(VERTICAL);put(this,transcript,8);
     composer=new EditText(host);composer.setHint("اكتب ما تريد ترتيبه… (حتى ١٢٠٠ حرف)");composer.setContentDescription("نص المحادثة");composer.setTextColor(NAVY);composer.setHintTextColor(GRAY);composer.setTextSize(17);composer.setMinHeight(dp(72));composer.setMaxLines(5);composer.setSaveEnabled(false);composer.setFreezesText(false);composer.setBackground(shape(0xffeff5f5,12));composer.setPadding(dp(12),dp(10),dp(12),dp(10));put(this,composer,10);
     send=button("إرسال",TEAL,PAPER);send.setOnClickListener(v->sendTurn());
@@ -47,6 +51,7 @@ final class ConversationPanelView extends LinearLayout {
     recheck=button("تحديث حالة النموذج",PALE,AMBER);recheck.setOnClickListener(v->refreshStatus());
     status=text(this,"",15,GRAY,true);status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
     composer.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int x){}public void onTextChanged(CharSequence s,int a,int b,int c){refreshStatus();}public void afterTextChanged(Editable e){}});
+    advisoryFacts.setOnCheckedChangeListener((b,on)->selectAdvisoryFacts(on));
     updatePlanningScope();renderHistory();refreshStatus();
   }
   private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
@@ -55,8 +60,23 @@ final class ConversationPanelView extends LinearLayout {
   private TextView text(LinearLayout p,String value,int sp,int color,boolean bold){TextView t=new TextView(host);t.setText(value);t.setTextSize(sp);t.setTextColor(color);if(bold)t.setTypeface(Typeface.DEFAULT_BOLD);t.setTextIsSelectable(false);return put(p,t,6);}
   private Button button(String label,int color,int fg){Button b=new Button(host);b.setText(label);b.setTextColor(fg);b.setTextSize(16);b.setMinHeight(dp(48));b.setBackground(shape(color,12));return put(this,b,8);}
   private ConversationSession.ModelState currentState(){try{ConversationSession.ModelState s=model==null?null:model.state();return s==null?ConversationSession.ModelState.UNAVAILABLE:s;}catch(RuntimeException|LinkageError e){return ConversationSession.ModelState.UNAVAILABLE;}}
+  private boolean confirmedTransportReady(){return currentState()==ConversationSession.ModelState.READY&&ConversationSession.supportsPlanningFacts(model);}
+  private void selectAdvisoryFacts(boolean enabled){
+    if(closed)return;
+    ConfirmedPlanningContext.Confirmed c=planning.current();
+    ConfirmedPlanningContext.NumericFacts selected=enabled&&!running&&c!=null&&confirmedTransportReady()?c.numericFacts:null;
+    if(enabled&&selected==null){advisoryFacts.setChecked(false);return;}
+    optedFacts=selected;
+    if(session.setPlanningFacts(selected)){
+      epoch++;reviewedDraft=null;if(running)stopping=true;renderHistory();
+      status.setText("تغيّر سياق مشاركة الأرقام؛ مُسحت المحادثة السابقة.");
+    }
+    refreshStatus();
+  }
   void updatePlanningScope(){
     ConfirmedPlanningContext.Confirmed c=planning.current();
+    if(optedFacts!=null&&(c==null||optedFacts!=c.numericFacts))advisoryFacts.setChecked(false);
+    advisoryFacts.setEnabled(!closed&&(advisoryFacts.isChecked()||(!running&&c!=null&&confirmedTransportReady())));
     planningScope.setText(c==null?"لا توجد قيود تخطيط مؤكدة في سياق التطبيق. راجع المخطط اليدوي.":c.label());
     updateClearAvailability();
   }
@@ -68,6 +88,8 @@ final class ConversationPanelView extends LinearLayout {
     ConversationSession.ModelState state=currentState();boolean ready=state==ConversationSession.ModelState.READY;
     switch(state){case READY:modelStatus.setText("النموذج المحلي جاهز للمحادثة");break;case LOADING:modelStatus.setText("جارٍ تجهيز النموذج المحلي");break;case NOT_LOADED:modelStatus.setText("النموذج المحلي غير محمّل");break;default:modelStatus.setText("محرك المحادثة غير متاح في هذه النسخة");}
     modelStatus.setTextColor(ready?TEAL:AMBER);
+    if((!ready||!ConversationSession.supportsPlanningFacts(model))&&advisoryFacts.isChecked()){advisoryFacts.setChecked(false);}
+    advisoryFacts.setEnabled(advisoryFacts.isChecked()||(!running&&planning.current()!=null&&confirmedTransportReady()));
     boolean abi=false;for(String a:Build.SUPPORTED_ABIS)if("arm64-v8a".equals(a)||"x86_64".equals(a))abi=true;
     String preflight=(Build.VERSION.SDK_INT>=33&&abi)?"إصدار النظام والمعمارية مناسبين مبدئيًا؛ يلزم إثبات الذاكرة والنموذج.":"إصدار النظام أو المعمارية لا يطابقان شروط هذا المحرك.";
     if(!ready)device.setText(preflight+" لا استيراد أو تفعيل قبل التحقق الفعلي.");else device.setText("ردود محلية مقترحة للمراجعة؛ لا تنفيذ تلقائي.");
@@ -86,13 +108,16 @@ final class ConversationPanelView extends LinearLayout {
         text(bubble,m.earlierContextOmitted
           ?"حالة التطبيق: سياق مؤقت؛ لم يُستخدم بعض السياق السابق. أعد ذكر القيد المهم."
           :"حالة التطبيق: سياق مؤقت؛ مسودة بلا تنفيذ.",14,GRAY,true);
+        if(m.planningFactsIncluded)text(bubble,"أُضيفت أرقام مؤكدة إلى سياق النموذج المحلي؛ تحقق من التزام الرد بها.",13,GRAY,false);
       }
       text(bubble,m.text,17,NAVY,false);
     }
   }
-  private String explain(ConversationSession.Status state){switch(state){case EMPTY:return "اكتب رسالة أولًا.";case TOO_LONG:return "الرسالة غير صالحة أو أطول من ١٢٠٠ حرف.";case BUSY:return "انتظر انتهاء الرد الحالي.";case CANCELLED:return "تم إيقاف الطلب، ولم يعتمد رد.";case INCOMPLETE:return "لم يكتمل الرد؛ حاول مجددًا بنفسك.";case INVALID_FINAL:return "لم يُقبل الرد النهائي؛ لم تُعرض مسودة.";case MODEL_LOADING:return "النموذج قيد التجهيز.";case MODEL_NOT_LOADED:return "النموذج غير محمّل.";case MODEL_UNAVAILABLE:return "النموذج غير متاح؛ استخدم التخطيط اليدوي.";default:return "تعذّر إعداد رد؛ لم تُعرض محتويات غير مكتملة.";}}
+  private String explain(ConversationSession.Status state){switch(state){case EMPTY:return "اكتب رسالة أولًا.";case TOO_LONG:return "الرسالة غير صالحة أو أطول من ١٢٠٠ حرف.";case BUSY:return "انتظر انتهاء الرد الحالي.";case CANCELLED:return "تم إيقاف الطلب، ولم يعتمد رد.";case INCOMPLETE:return "لم يكتمل الرد؛ حاول مجددًا بنفسك.";case INVALID_FINAL:return "لم يُقبل الرد النهائي؛ لم تُعرض مسودة.";case PLANNING_CONTEXT_UNAVAILABLE:return "المحرك المحلي غير معتمد لنقل حقائق التخطيط؛ لم يُعتمد رد مرتبط بالأرقام.";case MODEL_LOADING:return "النموذج قيد التجهيز.";case MODEL_NOT_LOADED:return "النموذج غير محمّل.";case MODEL_UNAVAILABLE:return "النموذج غير متاح؛ استخدم التخطيط اليدوي.";default:return "تعذّر إعداد رد؛ لم تُعرض محتويات غير مكتملة.";}}
   private void sendTurn(){
     if(closed||running)return;
+    updatePlanningScope();
+    session.setPlanningFacts(optedFacts);
     final String user=composer.getText().toString();final ConversationSession.Turn started=session.begin(user);
     if(started.status!=ConversationSession.Status.STARTED){status.setText(explain(started.status));refreshStatus();return;}
     reviewedDraft=null;running=true;stopping=false;final long token=++epoch;composer.setText("");

@@ -19,7 +19,7 @@ final class ConversationSession {
     enum ModelState { UNAVAILABLE, NOT_LOADED, LOADING, READY }
     enum Role { SYSTEM, USER, ASSISTANT }
     enum Status { STARTED, BUSY, EMPTY, TOO_LONG, MODEL_UNAVAILABLE, MODEL_NOT_LOADED,
-        MODEL_LOADING, DRAFT, CANCELLED, FAILED, INCOMPLETE, INVALID_FINAL }
+        MODEL_LOADING, PLANNING_CONTEXT_UNAVAILABLE, DRAFT, CANCELLED, FAILED, INCOMPLETE, INVALID_FINAL }
     enum Completion { FINAL, INCOMPLETE, FAILED, CANCELLED }
 
     private static final String SYSTEM = "أنت مساعد محادثة محلي للتخطيط اليومي. أجب بالعربية الواضحة أو اللهجة العدنية بلطف. "
@@ -35,14 +35,16 @@ final class ConversationSession {
         final Role role;
         final String text;
         // Application metadata, not content produced by or interpreted from the model.
-        final boolean earlierContextOmitted;
-        private Message(Role role, String text) { this(role, text, false); }
-        private Message(Role role, String text, boolean omitted) {
-            this.role = role; this.text = text; this.earlierContextOmitted = omitted;
+        final boolean earlierContextOmitted, planningFactsIncluded;
+        private Message(Role role, String text) { this(role, text, false, false); }
+        private Message(Role role, String text, boolean omitted, boolean included) {
+            this.role = role; this.text = text; this.earlierContextOmitted = omitted;this.planningFactsIncluded=included;
         }
     }
     interface LocalModel {
         ModelState state();
+        /** Opt in only after exact SYSTEM-message transport has been qualified. */
+        default boolean supportsConfirmedPlanningFacts(){return false;}
         // Contract: actual local inference only, cooperative cancellation, no streaming hidden reasoning,
         // complete final only. The adapter owns native threading and token limits.
         Result generateFinal(List<Message> prompt, Cancellation cancellation);
@@ -76,11 +78,11 @@ final class ConversationSession {
         final List<Message> prompt;
         final String user;
         final Cancellation cancellation = new Cancellation();
-        final boolean omitted;
+        final boolean omitted, factsIncluded;
         boolean running;
-        Request(LocalModel model, List<Message> prompt, String user, boolean omitted) {
+        Request(LocalModel model, List<Message> prompt, String user, boolean omitted, boolean factsIncluded) {
             this.model = model; this.prompt = Collections.unmodifiableList(prompt);
-            this.user = user; this.omitted = omitted;
+            this.user = user; this.omitted = omitted; this.factsIncluded=factsIncluded;
         }
     }
     private final LocalModel model;
@@ -88,6 +90,7 @@ final class ConversationSession {
     private Request active;
     private Turn latestDraft;
     private boolean historyOmitted;
+    private ConfirmedPlanningContext.NumericFacts planningFacts;
     ConversationSession(LocalModel model) { this.model = model; }
 
     private static Turn turn(Status s) { return new Turn(s, false, null, null); }
@@ -97,6 +100,17 @@ final class ConversationSession {
     synchronized boolean busy() { return active != null; }
     /** UI worker callback must check on main thread immediately before displaying. */
     synchronized boolean isCurrentDraft(Turn result) { return result != null && result == latestDraft; }
+    /** Consent change or new snapshot invalidates previous chat (which may echo older facts). */
+    synchronized boolean setPlanningFacts(ConfirmedPlanningContext.NumericFacts facts) {
+        if(planningFacts==facts)return false;
+        clear();
+        planningFacts=facts;
+        return true;
+    }
+    static boolean supportsPlanningFacts(LocalModel model){
+        try{return model!=null&&model.supportsConfirmedPlanningFacts();}
+        catch(RuntimeException|LinkageError ex){return false;}
+    }
     synchronized Turn begin(String raw) {
         if (active != null) return turn(Status.BUSY);
         if (raw == null || raw.trim().isEmpty()) return turn(Status.EMPTY);
@@ -108,8 +122,11 @@ final class ConversationSession {
         if (state == ModelState.NOT_LOADED) return turn(Status.MODEL_NOT_LOADED);
         if (state == ModelState.LOADING) return turn(Status.MODEL_LOADING);
         if (state != ModelState.READY) return turn(Status.MODEL_UNAVAILABLE);
+        if(planningFacts!=null&&!supportsPlanningFacts(model))return turn(Status.PLANNING_CONTEXT_UNAVAILABLE);
 
-        int start = history.size(), chars = SYSTEM.length() + user.length();
+        String system = SYSTEM+(planningFacts==null?"":"\n"+planningFacts.localContext());
+        int start = history.size(), chars = system.length() + user.length();
+        if(chars>MAX_CONTEXT_CHARS)return turn(Status.TOO_LONG);
         // Whole complete pairs only, newest first; retain no half-context.
         while (start >= 2) {
             int next = history.get(start - 2).text.length() + history.get(start - 1).text.length();
@@ -117,11 +134,11 @@ final class ConversationSession {
             chars += next; start -= 2;
         }
         List<Message> prompt = new ArrayList<>();
-        prompt.add(new Message(Role.SYSTEM, SYSTEM));
+        prompt.add(new Message(Role.SYSTEM, system));
         prompt.addAll(history.subList(start, history.size()));
         prompt.add(new Message(Role.USER, user));
         latestDraft = null;
-        active = new Request(model, prompt, user, historyOmitted || start != 0);
+        active = new Request(model, prompt, user, historyOmitted || start != 0, planningFacts!=null);
         return new Turn(Status.STARTED, active.omitted, null, active);
     }
 
@@ -142,7 +159,8 @@ final class ConversationSession {
 
         Result result = null;
         try {
-            if (!request.cancellation.isRequested() && request.model.state() == ModelState.READY)
+            if (!request.cancellation.isRequested() && request.model.state() == ModelState.READY
+                    && (!request.factsIncluded||supportsPlanningFacts(request.model)))
                 result = request.model.generateFinal(request.prompt, request.cancellation);
         } catch (RuntimeException ex) {
             // Never surface provider exception text or partial output.
@@ -157,6 +175,7 @@ final class ConversationSession {
             active = null;
             // A clear/cancel occurring while generation is pending prevents commit.
             if (request.cancellation.isRequested()) return turn(Status.CANCELLED);
+            if(request.factsIncluded&&!supportsPlanningFacts(request.model))return turn(Status.PLANNING_CONTEXT_UNAVAILABLE);
             if (result == null || result.completion == null || result.completion == Completion.FAILED)
                 return turn(Status.FAILED);
             if (result.completion == Completion.CANCELLED) return turn(Status.CANCELLED);
@@ -165,7 +184,7 @@ final class ConversationSession {
             if (!acceptableFinal(reply)) return turn(Status.INVALID_FINAL);
             reply = reply.trim();
             history.add(new Message(Role.USER, request.user));
-            history.add(new Message(Role.ASSISTANT, reply, request.omitted));
+            history.add(new Message(Role.ASSISTANT, reply, request.omitted, request.factsIncluded));
             while (history.size() > 2 * MAX_PAIRS) {
                 history.subList(0, 2).clear();
                 historyOmitted = true;
@@ -187,6 +206,7 @@ final class ConversationSession {
         history.clear();
         latestDraft = null;
         historyOmitted = false;
+        planningFacts = null;
     }
     private static boolean wellFormed(String text) {
         for (int i = 0; i < text.length(); i++) {
