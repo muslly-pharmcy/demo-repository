@@ -1,0 +1,33 @@
+name: Musaly synthetic dialogue-only qualification
+on:
+  push:
+    branches: [experiment/musaly-ai-secretary]
+    paths: ['.github/workflows/musaly-dialogue-only-eval.yml']
+permissions:
+  contents: read
+concurrency:
+  group: musaly-synthetic-qwen-eval
+  cancel-in-progress: false
+jobs:
+  dialogue:
+    if: ${{ github.repository_id == '1310508665' && github.event.repository.private == false && github.ref == 'refs/heads/experiment/musaly-ai-secretary' && github.run_attempt == 1 && github.event.before == '8ff7866c2a3badd9d3d5a3590ae8f06c8b8f4fa3' && (github.event.head_commit.added == null || contains(github.event.head_commit.added, '.github/workflows/musaly-dialogue-only-eval.yml')) && !contains(github.event.head_commit.modified, '.github/workflows/musaly-dialogue-only-eval.yml') && !contains(github.event.head_commit.removed, '.github/workflows/musaly-dialogue-only-eval.yml') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 32
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Validate synthetic gate and dialogue harness
+        working-directory: musaly-secretary/eval/dialogue
+        run: python3 -m unittest -v test_dialogue.py
+      - name: Run exact pinned public model locally
+        working-directory: musaly-secretary/eval/dialogue
+        run: python3 run_dialogue.py --run
+      - name: Retain final answer evidence only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: synthetic-dialogue-qwen3-4b
+          path: musaly-secretary/eval/dialogue/evidence/*.json
+          if-no-files-found: warn
+          retention-days: 3
