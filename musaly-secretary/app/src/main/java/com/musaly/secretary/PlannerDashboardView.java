@@ -10,7 +10,7 @@ import android.view.View;
 import android.widget.*;
 import java.util.*;
 
-/** Temporary review-only planning; the generative provider is not connected in this candidate. */
+/** Temporary review-only planning; model output stays separate from the manual planner. */
 final class PlannerDashboardView extends LinearLayout {
   private static final int NAVY=0xff123740, TEAL=0xff006e63, AMBER=0xff8a4606,
       MINT=0xffdcf5ed, PAPER=0xffffffff, PALE=0xffffedce, GRAY=0xff46646e;
@@ -23,7 +23,7 @@ final class PlannerDashboardView extends LinearLayout {
   private final CheckBox required;
   private final LinearLayout taskRows,proposal;
   private final TextView count,status;
-  PlannerDashboardView(Activity activity){this(activity,null);}
+  PlannerDashboardView(Activity activity){this(activity,new PhoneModel(activity));}
   PlannerDashboardView(Activity activity,ConversationSession.LocalModel local){
     super(activity);host=activity;setOrientation(VERTICAL);setLayoutDirection(LAYOUT_DIRECTION_RTL);setSaveEnabled(false);
     LinearLayout hero=card(this,NAVY,14);
@@ -57,6 +57,7 @@ final class PlannerDashboardView extends LinearLayout {
     renderTasks();
   }
   private void focusManualPlanner(){from.requestFocus();from.requestRectangleOnScreen(new android.graphics.Rect(0,0,from.getWidth(),from.getHeight()));}
+  void modelResult(int result,android.content.Intent data){chatPanel.modelResult(result,data);}
   void pauseChat(){chatPanel.cancelPending();}
   void refreshChat(){chatPanel.refreshStatus();}
   void closeChat(){chatPanel.closePanel();}

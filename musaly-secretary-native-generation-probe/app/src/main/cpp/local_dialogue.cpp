@@ -14,7 +14,13 @@
 namespace {
 struct Failure : std::runtime_error { using std::runtime_error::runtime_error; };
 using Clock=std::chrono::steady_clock;
-constexpr int CTX=1024, OUT=256, BATCH=64, MAX_BYTES=8192;
+#ifdef MUSALY_SMALL
+constexpr int CTX=4096, OUT=384, BATCH=128, MAX_BYTES=16384, MESSAGE_BYTES=9600;
+constexpr uint64_t MIN_PARAMS=500000000ULL, MAX_PARAMS=850000000ULL;
+#else
+constexpr int CTX=1024, OUT=256, BATCH=64, MAX_BYTES=8192, MESSAGE_BYTES=2048;
+constexpr uint64_t MIN_PARAMS=3500000000ULL, MAX_PARAMS=5000000000ULL;
+#endif
 std::mutex run_mutex;
 std::once_flag backend_once;
 std::atomic<int64_t> cancelled{0};
@@ -70,16 +76,24 @@ Java_com_musaly_nativechat_LocalNative_generate(JNIEnv *e,jclass,jbyteArray priv
     Stop stop{ticket,Clock::now()+std::chrono::seconds(180)};
     stop.check();
     if(!roles||!messages) throw Failure("INVALID_HISTORY");
-    const int n=e->GetArrayLength(roles);
-    if(n<1||n>9||e->GetArrayLength(messages)!=n||n%2==0)
+    int offset=0;
+#ifdef MUSALY_SMALL
+    if(e->GetArrayLength(roles)<2 || e->GetArrayLength(messages)<2 ||
+       array_item(e,roles,0,16)!="system") throw Failure("SYSTEM_REQUIRED");
+    const auto instruction=array_item(e,messages,0,4096);
+    if(forbidden(instruction)) throw Failure("INVALID_SYSTEM");
+    offset=1;
+#endif
+    const int n=e->GetArrayLength(roles)-offset;
+    if(n<1||n>9||e->GetArrayLength(messages)!=n+offset||n%2==0)
       throw Failure("INVALID_HISTORY");
     auto path=bytes(e,privatePath,4096);
     std::vector<std::string> text; text.reserve(n);
     size_t total=0;
     for(int i=0;i<n;i++){
-      auto role=array_item(e,roles,i,16);
+      auto role=array_item(e,roles,i+offset,16);
       if(role!=(i%2==0?"user":"assistant")) throw Failure("INVALID_HISTORY");
-      auto msg=array_item(e,messages,i,2048);
+      auto msg=array_item(e,messages,i+offset,MESSAGE_BYTES);
       total+=msg.size();
       if(total>MAX_BYTES||forbidden(msg)) throw Failure("INVALID_HISTORY");
       text.push_back(std::move(msg));
@@ -96,12 +110,16 @@ Java_com_musaly_nativechat_LocalNative_generate(JNIEnv *e,jclass,jbyteArray priv
     char arch[32]={};
     if(llama_model_meta_val_str(model.get(),"general.architecture",arch,sizeof(arch))<=0 ||
         std::string(arch)!="qwen3" || llama_model_has_encoder(model.get()) ||
-        !llama_model_has_decoder(model.get()) || llama_model_n_params(model.get())<3500000000ULL ||
-        llama_model_n_params(model.get())>5000000000ULL)
+        !llama_model_has_decoder(model.get()) || llama_model_n_params(model.get())<MIN_PARAMS ||
+        llama_model_n_params(model.get())>MAX_PARAMS)
       throw Failure("UNSUPPORTED_MODEL");
     auto templ=llama_model_chat_template(model.get(),nullptr);
     if(!templ) throw Failure("TEMPLATE_REQUIRED");
+#ifdef MUSALY_SMALL
+    const char *system=instruction.c_str();
+#else
     const char system[]="You are a helpful conversational assistant. Respond in the user's language. You cannot execute actions. Give only the final answer.";
+#endif
     std::vector<llama_chat_message> chat{{"system",system}};
     for(int i=0;i<n;i++) chat.push_back({i%2==0?"user":"assistant",text[i].c_str()});
     std::vector<char> rendered(MAX_BYTES*2);

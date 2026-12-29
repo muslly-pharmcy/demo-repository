@@ -121,7 +121,7 @@ public class MainActivity extends Activity {
     logo.setImageResource(R.drawable.app_icon);
     brand.addView(logo,dp(44),dp(44));
     LinearLayout name = place(brand,box(false,0,0),9);
-    label(name,"المصلي صوت",20,INK,0);
+    label(name,"المصلي • محلي",20,INK,0);
     label(name,"سكرتيرك الشخصي",12,GRAY,0);
     sound = button(brand,"",MINT,TEAL,4);
     sound.setLayoutParams(new LinearLayout.LayoutParams(dp(92),-2));
@@ -201,6 +201,7 @@ public class MainActivity extends Activity {
     Button next = button(home,"",PAPER,TEAL,8);
     nextTime = next;
     next.setOnClickListener(v -> showPage(2));
+    button(home,"محادثة دون إنترنت",TEAL,PAPER,10).setOnClickListener(v->showPage(3));
     button(home,"أمثلة الأوامر وإعدادات الصوت",0xffe3eeee,INK,10)
         .setOnClickListener(v -> help());
 
@@ -371,6 +372,7 @@ public class MainActivity extends Activity {
 
   @Override protected void onActivityResult(int request,int result,Intent intent) {
     super.onActivityResult(request,result,intent);
+    if (request==ConversationPanelView.PICK && planner!=null) { planner.modelResult(result,intent); return; }
     if (request != LISTEN || !awaitingRecognizer) return;
     awaitingRecognizer = false;
     ArrayList<String> phrases = result==RESULT_OK && intent!=null
