@@ -1,0 +1,46 @@
+name: Musaly local conversation evaluation (source prototype)
+on:
+  push:
+    branches: [experiment/musaly-ai-secretary]
+    paths: ['.github/workflows/musaly-qwen-conversation-eval.yml']
+  workflow_dispatch:
+    inputs:
+      confirm_public_synthetic:
+        description: Confirm standard public-repository runner and synthetic prompts only
+        type: boolean
+        default: false
+      model:
+        description: Exact model benchmark
+        type: choice
+        options: [qwen3-4b-q4, qwen3-1.7b-q4, qwen3-0.6b-q4]
+        default: qwen3-4b-q4
+permissions:
+  contents: read
+concurrency:
+  group: musaly-synthetic-qwen-eval
+  cancel-in-progress: false
+jobs:
+  eval:
+    if: ${{ github.repository_id == '1310508665' && github.event.repository.private == false && github.ref == 'refs/heads/experiment/musaly-ai-secretary' && github.run_attempt == 1 && ((github.event_name == 'push' && contains(github.event.head_commit.added, '.github/workflows/musaly-qwen-conversation-eval.yml')) || (github.event_name == 'workflow_dispatch' && inputs.confirm_public_synthetic)) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 32
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Validate evaluation harness without a model
+        working-directory: musaly-secretary/eval/qwen
+        run: python3 -m unittest -v test_eval.py
+      - name: Evaluate exact public artifact with genuine local inference
+        working-directory: musaly-secretary/eval/qwen
+        env:
+          EVAL_MODEL: ${{ inputs.model || 'qwen3-4b-q4' }}
+        run: python3 run_eval.py --run --model "$EVAL_MODEL"
+      - name: Retain final answer evidence only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: synthetic-conversation-${{ inputs.model || 'qwen3-4b-q4' }}
+          path: musaly-secretary/eval/qwen/evidence/*.json
+          if-no-files-found: warn
+          retention-days: 3
