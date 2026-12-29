@@ -16,7 +16,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   eval:
-    if: ${{ github.repository_id == '1310508665' && github.event.repository.private == false && github.ref == 'refs/heads/experiment/musaly-ai-secretary' && github.run_attempt == 1 && ((github.event_name == 'push' && github.event.before == 'a885424a560226c4bc7fb6fc38f9bc628a74d906') || (github.event_name == 'workflow_dispatch' && inputs.confirm_public_synthetic)) }}
+    if: ${{ github.repository_id == '1310508665' && github.event.repository.private == false && github.ref == 'refs/heads/experiment/musaly-ai-secretary' && github.run_attempt == 1 && ((github.event_name == 'push' && github.event.before == '1d46a065f42cd7e9cea4d9e1e26833663d4d227f') || (github.event_name == 'workflow_dispatch' && inputs.confirm_public_synthetic)) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 46
     steps:

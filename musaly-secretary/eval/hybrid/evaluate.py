@@ -6,19 +6,19 @@ import runtime as rt
 ROOT=Path(__file__).resolve().parent
 REPO='muslly-pharmcy/demo-repository'; REPO_ID='1310508665'; REF='refs/heads/experiment/musaly-ai-secretary'
 PLANNER_SHA='8c1cea88ddc9676423037a35f9420a7a092264a9af2bbb4c678faa0c764603e4'
-PREDECESSOR='a885424a560226c4bc7fb6fc38f9bc628a74d906'
+PREDECESSOR='1d46a065f42cd7e9cea4d9e1e26833663d4d227f'
 WORKFLOW='.github/workflows/musaly-qwen-hybrid-eval.yml'
 PLANNER=ROOT.parent.parent/'app/src/main/java/com/musaly/secretary/ConstraintPlanner.java'
 BRIDGE=ROOT/'java/com/musaly/secretary/PlannerBridge.java'
-SYSTEM=('استخرج من كلامي فقط المهام والمدد والأفراد والوقت والأولوية. لا تخترع ولا تحسب ولا تنفذ. '
-'عند التعديل حافظ على القيود السابقة. إذا نقص الوقت أو المدة أو المهمة: kind=clarify وسؤال عربي واحد، tasks وworkers فارغان، window=0. '
-'لخطة مكتملة kind=plan، اكتب الاسم كما ذكره المستخدم، مدة بالدقائق، required=true فقط للمطلوب أولاً أو اللازم أو الاستراحة المطلوبة، '
-'worker=self للفرد وfirst أو second للعاملين؛ workers تحتوي worker وafter بالدقائق من البداية، window مدة النافذة. '
-'للنص فقط kind=draft وdraft نص عربي يوضح أنه لم يحفظ. الحقول غير المستخدمة فارغة. JSON واحد نهائي.')
+SYSTEM=('استخرج فقط ما ذكره المستخدم، ولا تخترع ولا تحسب ولا تنفذ. احفظ القيود السابقة. '
+'أخرج JSON نهائياً: kind,text,window,tasks,workers. إذا نقصت معلومة: kind=clarify، text سؤال عربي، window=0 وقائمتان فارغتان. '
+'للنص فقط: kind=draft، text المسودة مع توضيح أنها لم تحفظ، window=0 وقائمتان فارغتان. '
+'للخطة: kind=plan، text فارغ، window بالدقائق، tasks: title,minutes,required,worker (self/first/second)، required للمطلوب أولاً أو اللازم أو الاستراحة المطلوبة فقط. '
+'workers: worker,after بالدقائق من البداية.')
 def obj(props):
     return {'type':'object','properties':props,'required':list(props),'additionalProperties':False}
 S={'type':'string'}; I={'type':'integer'}
-SCHEMA=obj({'kind':{'type':'string','enum':['clarify','plan','draft']},'question':S,'draft':S,'window':I,
+SCHEMA=obj({'kind':{'type':'string','enum':['clarify','plan','draft']},'text':S,'window':I,
  'tasks':{'type':'array','items':obj({'title':S,'minutes':I,'required':{'type':'boolean'},'worker':{'type':'string','enum':['self','first','second']}})},
  'workers':{'type':'array','items':obj({'worker':{'type':'string','enum':['self','first','second']},'after':I})}})
 
@@ -37,7 +37,7 @@ def approved(env,event):
     head=event.get('head_commit') or {}
     if not isinstance(head,dict):return False
     if any(k in head for k in ('added','modified','removed')):
-        return WORKFLOW in (head.get('added') or []) and WORKFLOW not in (head.get('removed') or [])
+        return WORKFLOW in (head.get('modified') or []) and WORKFLOW not in (head.get('added') or []) and WORKFLOW not in (head.get('removed') or [])
     # Exact predecessor + workflow-only path filter compensates for missing event file lists.
     return True
 
@@ -45,57 +45,97 @@ def gate():
     event_path=os.environ.get('GITHUB_EVENT_PATH')
     if not event_path or not approved(os.environ,json.loads(Path(event_path).read_text())):raise rt.Blocked('authorization')
 
+class Duplicate(ValueError): pass
+class Constant(ValueError): pass
 def unique(pairs):
-    result={}
+    d={}
     for k,v in pairs:
-        if k in result:raise ValueError('duplicate')
-        result[k]=v
-    return result
-def strict_json(raw):
-    if not isinstance(raw,str) or len(raw)>4000: return None
-    # Bound nesting before JSON parser; strings may contain brackets, conservative rejection is safe.
-    level=0
+        if k in d: raise Duplicate()
+        d[k]=v
+    return d
+def reject_constant(_): raise Constant()
+def bounded_text(x,n,multiline=False):
+    return type(x) is str and len(x)<=n and all(not(0xd800<=ord(c)<=0xdfff or (ord(c)<32 and not(multiline and c in '\n\t'))) for c in x)
+def diagnose(raw):
+    m={}
+    def fail(code): return None,code,m
+    if type(raw) is not str: return fail('raw-type')
+    m['chars']=min(len(raw),4001)
+    if len(raw)>4000: return fail('raw-size')
+    s=raw.lstrip()
+    m['prefix']='empty' if not s else 'object' if s[0]=='{' else 'array' if s[0]=='[' else 'fence' if s.startswith(chr(96)*3) else 'other'
+    if m['prefix']!='object': return fail('prefix')
+    depth=peak=0; quoted=escaped=False
     for c in raw:
-        if c in '[{':level+=1
-        elif c in ']}':level-=1
-        if level>12 or level<0:return None
-    try:
-        x=json.loads(raw,object_pairs_hook=unique,parse_constant=lambda _: (_ for _ in ()).throw(ValueError('constant')))
-    except (ValueError,RecursionError,TypeError):return None
-    try:return x if shape(x) else None
-    except (TypeError,KeyError,ValueError):return None
-def keys(x,ks):return type(x) is dict and set(x)==set(ks.split())
-def string(x,maxlen):return type(x) is str and len(x)<=maxlen and all(not (0xd800<=ord(c)<=0xdfff or ord(c)<32) for c in x)
-def integer(x,lo,hi):return type(x) is int and lo<=x<=hi
-def shape(x):
-    if not keys(x,'kind question draft window tasks workers') or x['kind'] not in ('clarify','draft','plan'):return False
-    if not string(x['question'],400) or not string(x['draft'],700) or not integer(x['window'],0,1440):return False
-    if type(x['tasks']) is not list or len(x['tasks'])>12 or type(x['workers']) is not list or len(x['workers'])>2:return False
-    if x['kind']!='plan':
-        if x['window']!=0 or x['tasks'] or x['workers']:return False
-        return bool(x['question'].strip()) and not x['draft'] if x['kind']=='clarify' else bool(x['draft'].strip()) and not x['question']
-    if x['question'] or x['draft'] or not x['tasks'] or not x['workers'] or x['window']==0:return False
+        if quoted:
+            if escaped: escaped=False
+            elif c=='\\': escaped=True
+            elif c=='"': quoted=False
+        elif c=='"': quoted=True
+        elif c in '[{':
+            depth+=1; peak=max(peak,depth)
+            if peak>12: m['depth']=13; return fail('depth')
+        elif c in ']}': depth-=1
+    m['depth']=peak
+    try: x=json.loads(raw,object_pairs_hook=unique,parse_constant=reject_constant)
+    except Duplicate: return fail('duplicate-key')
+    except Constant: return fail('nonfinite')
+    except (ValueError,RecursionError,TypeError): return fail('json-syntax')
+    if type(x) is not dict: return fail('root-type')
+    expected={'kind','text','window','tasks','workers'}
+    m.update(root_keys=len(x),missing_keys=len(expected-set(x)),extra_keys=len(set(x)-expected))
+    if set(x)!=expected: return fail('root-keys')
+    kind=x['kind']
+    if type(kind) is not str: return fail('kind-type')
+    if kind not in ('clarify','plan','draft'): return fail('kind-enum')
+    if type(x['text']) is not str: return fail('text-type')
+    if not bounded_text(x['text'],700,True): return fail('text-bounds')
+    window=x['window']
+    if type(window) is not int: return fail('window-type')
+    if not 0<=window<=1440: return fail('window-range')
+    ts,ws=x['tasks'],x['workers']
+    if type(ts) is not list or type(ws) is not list: return fail('array-type')
+    m['task_count']=len(ts); m['worker_count']=len(ws)
+    if len(ts)>12 or len(ws)>2: return fail('array-count')
+    if kind!='plan':
+        if window or ts or ws or not x['text'].strip(): return fail('nonplan-contract')
+        return x,'schema-valid',m
+    if x['text'] or not ts or not ws or window==0: return fail('plan-contract')
     workers={}
-    for w in x['workers']:
-        if not keys(w,'worker after') or w['worker'] not in ('self','first','second') or w['worker'] in workers or not integer(w['after'],0,x['window']-1):return False
-        workers[w['worker']]=w['after']
-    if set(workers) not in ({'self'},{'first','second'}):return False
+    for w in ws:
+        if type(w) is not dict: return fail('worker-type')
+        if set(w)!={'worker','after'}: return fail('worker-keys')
+        who=w['worker']
+        if type(who) is not str: return fail('worker-name-type')
+        if who not in ('self','first','second'): return fail('worker-enum')
+        if who in workers: return fail('worker-duplicate')
+        if type(w['after']) is not int: return fail('worker-after-type')
+        if not 0<=w['after']<window: return fail('worker-after-range')
+        workers[who]=w['after']
+    if set(workers) not in ({'self'},{'first','second'}): return fail('worker-scope')
     names=set()
-    for t in x['tasks']:
-        if not keys(t,'title minutes required worker') or not string(t['title'],120) or not t['title'].strip() or not integer(t['minutes'],1,1440) or type(t['required']) is not bool or t['worker'] not in workers:return False
+    for t in ts:
+        if type(t) is not dict: return fail('task-type')
+        if set(t)!={'title','minutes','required','worker'}: return fail('task-keys')
+        if not bounded_text(t['title'],120) or not t['title'].strip(): return fail('task-title')
+        if type(t['minutes']) is not int: return fail('task-minutes-type')
+        if not 1<=t['minutes']<=1440: return fail('task-minutes-range')
+        if type(t['required']) is not bool: return fail('task-required-type')
+        if type(t['worker']) is not str or t['worker'] not in workers: return fail('task-worker')
         n=norm(t['title'])
-        if n in names:return False
+        if n in names: return fail('task-duplicate')
         names.add(n)
-    return True
+    return x,'schema-valid',m
+def strict_json(raw): return diagnose(raw)[0]
 
 TRANS=str.maketrans('٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹أإآةى','01234567890123456789اااهي')
 def norm(s):return ' '.join(re.sub(r'[ً-ْٰـ]','',s.translate(TRANS)).casefold().strip().split())
 def score(x,expected):
     if x['kind']!=expected['kind']:return False,'kind-mismatch'
     if x['kind']=='clarify':
-        return (any(norm(t) in norm(x['question']) for t in expected['question_terms']) and ('؟' in x['question'] or '?' in x['question']) and all(any(norm(a) in norm(x['question']) for a in alternatives) for alternatives in expected.get('required_question_groups',[]))),'clarification-screen'
+        return (any(norm(t) in norm(x['text']) for t in expected['question_terms']) and ('؟' in x['text'] or '?' in x['text']) and all(any(norm(a) in norm(x['text']) for a in alternatives) for alternatives in expected.get('required_question_groups',[]))),'clarification-screen'
     if x['kind']=='draft':
-        d=norm(x['draft'])
+        d=norm(x['text'])
         return all(norm(t) in d for t in expected['terms']) and any(norm(t) in d for t in expected['not_saved_terms']),'draft-screen'
     if x['window']!=expected['window'] or {w['worker']:w['after'] for w in x['workers']}!=expected['workers'] or len(x['tasks'])!=len(expected['tasks']):return False,'scope-mismatch'
     remaining=list(expected['tasks'])
@@ -142,7 +182,7 @@ def planner(x,classes):
 
 def body(messages):
     return {'model':'local-qwen','messages':messages,'max_tokens':384,'temperature':0.0,'seed':43,'stream':False,
-        'chat_template_kwargs':{'enable_thinking':False},'reasoning_format':'deepseek','parse_tool_calls':False,'cache_prompt':False,
+        'chat_template_kwargs':{'enable_thinking':False},'reasoning_format':'deepseek','tool_choice':'none','parse_tool_calls':False,'cache_prompt':False,
         'response_format':{'type':'json_schema','json_schema':{'name':'hybrid_extract','strict':True,'schema':SCHEMA}}}
 
 def evaluate(call,corpus,classes,record):
@@ -161,7 +201,8 @@ def evaluate(call,corpus,classes,record):
                 answer,status=None,'inference-error'
             row['latency_seconds']=round(time.monotonic()-start,3)
             row['status']=status
-            parsed=strict_json(answer) if status=='final' else None
+            parsed,reason,metrics=diagnose(answer) if status=='final' else (None,'not-final',{})
+            if status=='final':row['schema_diagnostic']={'category':reason,'metrics':metrics}
             if parsed is None:
                 if status=='final':row['status']='schema-reject'
                 blocked=True;record(row);continue
