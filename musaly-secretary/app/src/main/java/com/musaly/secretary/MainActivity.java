@@ -85,6 +85,8 @@ public class MainActivity extends Activity {
     ListView list = new ListView(this);
     list.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
     list.setDivider(null);
+    list.setBackgroundColor(0xfff3f7f7);
+    list.setPadding(dp(16), 0, dp(16), dp(24));
     list.setClipToPadding(false);
     list.setOnApplyWindowInsetsListener((v, i) -> {
       v.setPadding(i.getSystemWindowInsetLeft()+dp(16), i.getSystemWindowInsetTop(),
@@ -98,7 +100,7 @@ public class MainActivity extends Activity {
     brand.addView(logo,dp(46),dp(46));
     LinearLayout identity = place(brand,box(false,0,0),10);
     label(identity,"سكرتير المصلي",23,INK,0);
-    label(identity,"نسخة تجريبية  •  محفوظة على جهازك",13,GRAY,0);
+    label(identity,"نسخة تجريبية  •  حفظ محلي",13,GRAY,0);
 
     LinearLayout schedule = place(header,box(false,NAVY,16),16);
     label(schedule,"تذكيرات يومية  •  بتوقيت عدن",15,0xffaff3df,0);
@@ -129,7 +131,7 @@ public class MainActivity extends Activity {
     button(actions,"إضافة مهمة",TEAL,PAPER,0).setOnClickListener(v -> add(false));
     button(actions,"مسودة دين",0xffffefd6,0xff774308,8).setOnClickListener(v -> add(true));
     label(editor,"تجنّب بيانات المرضى والمعلومات المالية الحساسة.",13,GRAY,8);
-    count = label(header,"",18,INK,16);
+    count = label(header,"",16,INK,16);
     empty = label(header,"قائمتك فارغة. أضف أول مهمة من الحقل أعلاه.",15,GRAY,8);
     list.addHeaderView(header,null,false);
 
