@@ -85,7 +85,8 @@ public class MainActivity extends Activity {
 
   private ListView list;
   private LinearLayout home, tasks, schedule;
-  private final Button[] tabs = new Button[3];
+  private PlannerDashboardView planner;
+  private final Button[] tabs = new Button[4];
   private TextView response, status, caption, lastCommand, nextTime, totals;
   private EditText command;
   private Button sound;
@@ -151,8 +152,8 @@ public class MainActivity extends Activity {
     list.setClipToPadding(false);
     root.addView(list,new LinearLayout.LayoutParams(-1,0,1));
     LinearLayout nav = place(root,box(true,PAPER,8),0);
-    String[] names = {"المساعد","قائمتي","التذكيرات"};
-    for (int i=0;i<3;i++) {
+    String[] names = {"المساعد","قائمتي","التذكيرات","خطتي"};
+    for (int i=0;i<tabs.length;i++) {
       final int target = i;
       tabs[i] = button(nav,names[i],PAPER,GRAY,2);
       tabs[i].setOnClickListener(v -> showPage(target));
@@ -264,6 +265,7 @@ public class MainActivity extends Activity {
       public void onNothingSelected(AdapterView<?> parent) {}
     });
     empty = label(tasks,"قائمتك فارغة. أضف أول مهمة من الحقل أعلاه.",15,GRAY,8);
+    planner=place(header,new PlannerDashboardView(this),0);
     list.addHeaderView(header,null,false);
 
     String data = getPreferences(MODE_PRIVATE).getString("drafts","");
@@ -309,6 +311,7 @@ public class MainActivity extends Activity {
     home.setVisibility(page==0 ? View.VISIBLE : View.GONE);
     tasks.setVisibility(page==1 ? View.VISIBLE : View.GONE);
     schedule.setVisibility(page==2 ? View.VISIBLE : View.GONE);
+    planner.setVisibility(page==3 ? View.VISIBLE : View.GONE);
     for(int i=0;i<tabs.length;i++) {
       tabs[i].setSelected(i==page);
       tabs[i].setTextColor(i==page ? PAPER : GRAY);

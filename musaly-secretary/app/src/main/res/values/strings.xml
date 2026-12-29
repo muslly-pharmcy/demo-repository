@@ -2,4 +2,8 @@
     <string name="last_command">أنت  •  %1$s</string>
     <string name="task_totals">مهام مفتوحة %1$d  •  منجزة %2$d  •  مسودات %3$d</string>
     <string name="task_list_totals">قائمتي   •   مفتوحة %1$d   |   منجزة %2$d   |   مسودات %3$d</string>
+    <string name="plan_count">المهام المؤقتة: %1$d</string>
+    <string name="plan_row">%1$d دقيقة • %2$s%3$s</string>
+    <string name="plan_summary">مراجعة فقط • %1$d دقيقة عمل • %2$d مهام مدرجة</string>
+    <string name="plan_deferred">مؤجلة: %1$s — %2$s</string>
 </resources>
