@@ -1,0 +1,16 @@
+{
+  "llama_commit": "a7a98e0fffed794396b3fbad4dcdbbc184963645",
+  "llama_release": "b6500",
+  "llama_license": "MIT",
+  "models": {
+    "qwen3-8b-q4": {
+      "repository": "Qwen/Qwen3-8B-GGUF",
+      "original": "Qwen/Qwen3-8B",
+      "revision": "7c41481f57cb95916b40956ab2f0b139b296d974",
+      "filename": "Qwen3-8B-Q4_K_M.gguf",
+      "sha256": "d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785",
+      "bytes": 5027783488,
+      "license": "Apache-2.0"
+    }
+  }
+}

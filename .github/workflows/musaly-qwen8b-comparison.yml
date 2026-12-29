@@ -1,0 +1,43 @@
+name: Musaly Qwen3-8B Arabic synthetic comparison
+on:
+  push:
+    branches: [experiment/musaly-ai-secretary]
+    paths: ['.github/workflows/musaly-qwen8b-comparison.yml']
+  workflow_dispatch:
+    inputs:
+      confirm_public_synthetic:
+        description: Confirm one 8B evaluation on standard public runner with synthetic prompts only
+        type: boolean
+        default: false
+      expected_sha:
+        description: Exact reviewed experiment branch commit SHA
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: musaly-synthetic-qwen-eval
+  cancel-in-progress: false
+jobs:
+  eval:
+    if: ${{ github.repository_id == '1310508665' && github.event.repository.private == false && github.ref == 'refs/heads/experiment/musaly-ai-secretary' && github.run_attempt == 1 && ((github.event_name == 'push' && github.event.before == '69f7eb85397c138df540a0f85f171981a2012818' && github.event.after == github.sha) || (github.event_name == 'workflow_dispatch' && inputs.confirm_public_synthetic && inputs.expected_sha == github.sha)) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Validate evaluation harness without a model
+        working-directory: musaly-secretary/eval/qwen8b
+        run: python3 -m unittest -v test_eval.py
+      - name: Evaluate exact public Qwen 8B artifact locally on runner
+        working-directory: musaly-secretary/eval/qwen8b
+        run: python3 run_eval.py --run
+      - name: Retain final answer evidence only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: synthetic-conversation-qwen3-8b-q4
+          path: musaly-secretary/eval/qwen8b/evidence/qwen3-8b-q4.json
+          if-no-files-found: warn
+          retention-days: 3
