@@ -21,3 +21,8 @@ https://github.com/ggml-org/llama.cpp/blob/2da0b02475e852c933bc6613ca86b9a216144
 https://github.com/ggml-org/llama.cpp/blob/2da0b02475e852c933bc6613ca86b9a2161440ee/examples/llama.android/lib/build.gradle.kts
 https://github.com/ggml-org/llama.cpp/blob/2da0b02475e852c933bc6613ca86b9a2161440ee/docs/android.md
 https://github.com/ggml-org/llama.cpp/blob/2da0b02475e852c933bc6613ca86b9a2161440ee/include/llama.h
+
+## Stable toolchain retry
+Actual original build stopped on NDK preview license prompt (GitHub Actions run 52433479656, job 162198617603); no compilation occurred. Retry uses NDK 29.0.14206865 and SDK CMake 3.31.5 explicitly documented as already installed in exact hosted runner image ubuntu24/20261129.29. The pinned upstream build-android workflow also uses NDK 29.0.14206865. The original example's CMake 3.31.6 requirement is in its Kotlin integration wrapper; our independent wrapper can use 3.31.5 without changing upstream, whose root and ggml CMake minimum are 3.14. All components checked before Gradle; no sdkmanager, agreement acceptance, or preview packages. Actual compile/link still to be proven in CI.
+https://github.com/actions/runner-images/blob/ubuntu24/20261129.29/images/ubuntu/Ubuntu2404-Readme.md
+https://github.com/ggml-org/llama.cpp/blob/2da0b02475e852c933bc6613ca86b9a2161440ee/.github/workflows/build-android.yml

@@ -4,7 +4,7 @@ val sourcePath = providers.gradleProperty("llamaSource").orNull
 android {
     namespace = "com.musaly.probe"
     compileSdk = 35
-    ndkVersion = "29.0.13113456"
+    ndkVersion = "29.0.14206865"
     defaultConfig {
         applicationId = "com.musaly.probe"
         minSdk = 33
@@ -17,7 +17,7 @@ android {
         }
     }
     externalNativeBuild {
-        cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.31.6" }
+        cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.31.5" }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
