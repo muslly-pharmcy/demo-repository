@@ -28,6 +28,11 @@ jobs:
           export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
           test -c /dev/kvm
           sdkmanager "emulator" "platform-tools" "system-images;android-33;google_apis;x86_64" </dev/null
+          # Restrict access to this job user on the disposable hosted runner.
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+            if ! command -v setfacl >/dev/null; then sudo apt-get install -y acl; fi
+            sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          fi
           emulator -accel-check
           echo no | avdmanager create avd -n musaly33 -k "system-images;android-33;google_apis;x86_64"
           emulator -avd musaly33 -port 5554 -cores 3 -memory 4608 -partition-size 5120 -no-window -no-audio -gpu swiftshader_indirect -no-snapshot -no-boot-anim > "$RUNNER_TEMP/emu.log" 2>&1 &
