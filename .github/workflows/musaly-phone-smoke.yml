@@ -1,0 +1,42 @@
+name: Musaly Android 13 offline UI test
+on:
+  push:
+    branches: [experiment/musaly-offline-060]
+    paths: ['phone-qa/**', '.github/workflows/musaly-phone-smoke.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  phone:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: Musaly-Offline-0.6.0
+          run-id: 52612567211
+          github-token: ${{ github.token }}
+      - name: Boot disposable Android 13 and exercise the local APK
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          apk=Musaly-Offline-0.6.0-debug.apk
+          echo "d36fc6fa82bfc48f18dae95048397629ab2e39a3dcd0089bea6f938536c589a1  $apk" | sha256sum -c -
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          test -c /dev/kvm
+          emulator -accel-check
+          sdkmanager "system-images;android-33;google_apis;x86_64" </dev/null
+          echo no | avdmanager create avd -n musaly33 -k "system-images;android-33;google_apis;x86_64"
+          emulator -avd musaly33 -port 5554 -cores 3 -memory 4608 -partition-size 5120 -no-window -no-audio -gpu swiftshader_indirect -no-snapshot -no-boot-anim > "$RUNNER_TEMP/emu.log" 2>&1 &
+          trap 'adb -s emulator-5554 emu kill || true; tail -n 12 "$RUNNER_TEMP/emu.log"' EXIT
+          curl --fail --location --proto '=https' --retry 2 --max-time 240 --max-filesize 639446688 'https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q8_0.gguf' -o "$RUNNER_TEMP/model.gguf"
+          echo "9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031  $RUNNER_TEMP/model.gguf" | sha256sum -c -
+          timeout 240 bash -c 'until [[ $(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d "\r") == 1 ]]; do sleep 3; done'
+          adb -s emulator-5554 shell input keyevent 82
+          adb -s emulator-5554 install "$apk"
+          adb -s emulator-5554 push "$RUNNER_TEMP/model.gguf" /sdcard/Download/Qwen3-0.6B-Q8_0.gguf
+          adb -s emulator-5554 shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/Qwen3-0.6B-Q8_0.gguf
+          python3 phone-qa/android.py
