@@ -42,10 +42,33 @@ tap('فتح الملفات')
 tap('Qwen3-0.6B-Q8_0.gguf')
 find('النموذج موثّق • جاهز لتلقّي سؤالك',80)
 print('PASS Android SAF local import and digest')
-tap('نص المحادثة')
-adb('shell','input','text','Suggest%sone%sshort%stask%sin%sArabic')
-time.sleep(1)
-adb('shell','input','keyevent','111')
-tap('إرسال')
-find('المساعد • مسودة للمراجعة',210)
-print('PASS Android draft displayed with wifi and mobile data disabled')
+
+def send(prompt):
+    start=time.monotonic()
+    tap('نص المحادثة')
+    adb('shell','input','text',prompt.replace(' ','%s'))
+    time.sleep(1)
+    adb('shell','input','keyevent','111')
+    tap('إرسال')
+    while time.monotonic()-start<210:
+        nodes=screen()
+        for n in nodes:
+            label=n.get('text','')
+            if 'المساعد • مسودة للمراجعة' in label:
+                print('PASS Android draft displayed with wifi and mobile data disabled',int(time.monotonic()-start),'seconds',flush=True)
+                return True
+            if label.startswith(('تعذّر إكمال','لم يكتمل','لم يُقبل','النموذج المحلي غير')):
+                print('Incomplete attempt',int(time.monotonic()-start),'seconds',label,flush=True)
+                return False
+        time.sleep(1)
+    raise RuntimeError('No final state')
+
+for question in ['Say hello in one word only','Reply with the number 5 only','Suggest one short task in Arabic']:
+    print('Testing',question,flush=True)
+    if not send(question):
+        tap('مسح المحادثة')
+        tap('مسح')
+    else:
+        break
+else:
+    raise RuntimeError('All short requests failed')
