@@ -1,6 +1,7 @@
 package com.musaly.secretary;
 
 import android.app.Activity;
+import android.speech.RecognizerIntent;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
@@ -80,40 +81,128 @@ public class MainActivity extends Activity {
     return b;
   }
 
+  private ListView list;
+  private LinearLayout home, tasks, schedule;
+  private final Button[] tabs = new Button[3];
+  private TextView response, status, caption, lastCommand, nextTime, totals;
+  private EditText command;
+  private Button sound;
+  private VoiceOrb orb;
+  private ArabicVoice voice;
+  private boolean playing, audible;
+  private int page;
+  private static final int LISTEN = 41;
+
+  private TextView centered(LinearLayout parent, String text, int size, int color, int gap) {
+    TextView label = label(parent,text,size,color,gap);
+    label.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+    return label;
+  }
+
   @Override public void onCreate(Bundle state) {
     super.onCreate(state);
-    ListView list = new ListView(this);
-    list.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-    list.setDivider(null);
-    list.setBackgroundColor(0xfff3f7f7);
-    list.setPadding(dp(16), 0, dp(16), dp(24));
-    list.setClipToPadding(false);
-    list.setOnApplyWindowInsetsListener((v, i) -> {
-      v.setPadding(i.getSystemWindowInsetLeft()+dp(16), i.getSystemWindowInsetTop(),
-              i.getSystemWindowInsetRight()+dp(16), i.getSystemWindowInsetBottom()+dp(24));
+    audible = getPreferences(MODE_PRIVATE).getBoolean("speak",true);
+    LinearLayout root = box(false,0,0);
+    root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+    root.setBackgroundColor(0xfff2f7f7);
+    root.setOnApplyWindowInsetsListener((v,i) -> {
+      v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),
+          i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());
       return i;
     });
-    LinearLayout header = box(false, 0, 0);
-    LinearLayout brand = place(header, box(true,0,0),16);
+    LinearLayout brand = place(root, box(true,0,0),12);
+    brand.setPadding(dp(16),0,dp(16),dp(8));
     ImageView logo = new ImageView(this);
     logo.setImageResource(R.drawable.app_icon);
-    brand.addView(logo,dp(46),dp(46));
-    LinearLayout identity = place(brand,box(false,0,0),10);
-    label(identity,"سكرتير المصلي",23,INK,0);
-    label(identity,"نسخة تجريبية  •  حفظ محلي",13,GRAY,0);
+    brand.addView(logo,dp(44),dp(44));
+    LinearLayout name = place(brand,box(false,0,0),9);
+    label(name,"المصلي صوت",20,INK,0);
+    label(name,"سكرتيرك الشخصي",12,GRAY,0);
+    sound = button(brand,"",MINT,TEAL,4);
+    sound.setLayoutParams(new LinearLayout.LayoutParams(dp(92),-2));
+    sound.setOnClickListener(v -> {
+      audible = !audible;
+      getPreferences(MODE_PRIVATE).edit().putBoolean("speak",audible).apply();
+      updateSound();
+      if (audible) { showPage(0); answer("تم تشغيل الرد الصوتي."); }
+      else voice.stop();
+    });
+    updateSound();
 
-    LinearLayout schedule = place(header,box(false,NAVY,16),16);
-    label(schedule,"تذكيرات يومية  •  بتوقيت عدن",15,0xffaff3df,0);
-    LinearLayout times = place(schedule,box(true,0,0),7);
+    list = new ListView(this);
+    list.setItemsCanFocus(true);
+    list.setDivider(null);
+    list.setPadding(dp(14),dp(6),dp(14),dp(14));
+    list.setClipToPadding(false);
+    root.addView(list,new LinearLayout.LayoutParams(-1,0,1));
+    LinearLayout nav = place(root,box(true,PAPER,8),0);
+    String[] names = {"المساعد","قائمتي","التذكيرات"};
+    for (int i=0;i<3;i++) {
+      final int target = i;
+      tabs[i] = button(nav,names[i],PAPER,GRAY,2);
+      tabs[i].setOnClickListener(v -> showPage(target));
+    }
+
+    LinearLayout header = box(false,0,0);
+    home = place(header,box(false,0,0),0);
+    LinearLayout hero = place(home,box(false,NAVY,16),0);
+    GradientDrawable ocean = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            new int[]{0xff102c49,0xff06454e,0xff00665d});
+    ocean.setCornerRadius(dp(26));
+    hero.setBackground(ocean);
+    centered(hero,"كيف أقدر أساعدك؟",22,PAPER,0);
+    orb = place(hero,new VoiceOrb(this),4);
+    orb.getLayoutParams().height = dp(118);
+    caption = centered(hero,"اضغط على الميكروفون وتكلّم",15,0xffb1f8e3,0);
+    orb.setOnClickListener(v -> listen());
+    caption.setOnClickListener(v -> listen());
+    lastCommand = label(hero,"",13,0xffffdc99,8);
+    lastCommand.setVisibility(View.GONE);
+    response = label(hero,"جرّب أن تقول «أضف مهمة مراجعة المخزون»",15,PAPER,10);
+    response.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+    status = label(home,"",14,0xff8a4606,6);
+    status.setVisibility(View.GONE);
+
+    LinearLayout quick = place(home,box(true,0,0),10);
+    button(quick,"ملخّص يومي",MINT,TEAL,0).setOnClickListener(v -> runCommand("ملخص اليوم"));
+    button(quick,"اقرأ مهامي",0xffffedce,0xff764004,7).setOnClickListener(v -> runCommand("اقرأ مهامي"));
+    LinearLayout input = place(home,box(true,PAPER,7),10);
+    command = place(input,new EditText(this),0);
+    command.setId(android.R.id.input);
+    command.setHint("أو اكتب أمرك هنا");
+    command.setTextColor(INK);
+    command.setHintTextColor(GRAY);
+    command.setTextSize(16);
+    command.setSingleLine();
+    command.setFilters(new InputFilter[]{new InputFilter.LengthFilter(500)});
+    command.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEND);
+    command.setOnEditorActionListener((v,id,key) -> { submit(); return true; });
+    Button send = button(input,"إرسال",TEAL,PAPER,4);
+    send.setLayoutParams(new LinearLayout.LayoutParams(dp(72),-2));
+    send.setOnClickListener(v -> submit());
+    totals = label(home,"",15,INK,12);
+    totals.setOnClickListener(v -> showPage(1));
+    Button next = button(home,"",PAPER,TEAL,8);
+    nextTime = next;
+    next.setOnClickListener(v -> showPage(2));
+    button(home,"أمثلة الأوامر وإعدادات الصوت",0xffe3eeee,INK,10)
+        .setOnClickListener(v -> help());
+
+    schedule = place(header,box(false,NAVY,16),0);
+    label(schedule,"تذكيرات يومية  •  بتوقيت عدن",18,0xffaff3df,0);
+    LinearLayout times = place(schedule,box(true,0,0),12);
+    times.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
     for (java.time.LocalTime slot : AdenSchedule.TIMES) {
-      TextView clock = label(times, slot.toString(),22,PAPER,0);
-      clock.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+      TextView clock = centered(times,slot.toString(),21,PAPER,0);
       clock.setTextDirection(View.TEXT_DIRECTION_LTR);
     }
-    reminderSettings = button(schedule,"",0xff15535b,PAPER,10);
+    reminderSettings = button(schedule,"",0xff15535b,PAPER,14);
     reminderSettings.setOnClickListener(v -> configureReminders());
+    label(schedule,"تنبيه عام لمراجعة القائمة في كل موعد. كتابة وقت داخل مهمة لا تنشئ منبّهًا خاصًا بها.",15,PAPER,14);
+    label(schedule,"إذا كانت النسخة القديمة مثبّتة، أوقف إشعاراتها لتجنّب التكرار.",14,0xffaff3df,12);
 
-    LinearLayout editor = place(header,box(false,PAPER,15),14);
+    tasks = place(header,box(false,0,0),0);
+    LinearLayout editor = place(tasks,box(false,PAPER,15),0);
     label(editor,"إضافة جديدة",18,INK,0);
     entry = place(editor,new EditText(this),8);
     entry.setId(android.R.id.edit);
@@ -131,22 +220,188 @@ public class MainActivity extends Activity {
     button(actions,"إضافة مهمة",TEAL,PAPER,0).setOnClickListener(v -> add(false));
     button(actions,"مسودة دين",0xffffefd6,0xff774308,8).setOnClickListener(v -> add(true));
     label(editor,"تجنّب بيانات المرضى والمعلومات المالية الحساسة.",13,GRAY,8);
-    count = label(header,"",16,INK,16);
-    empty = label(header,"قائمتك فارغة. أضف أول مهمة من الحقل أعلاه.",15,GRAY,8);
+    count = label(tasks,"",16,INK,16);
+    empty = label(tasks,"قائمتك فارغة. أضف أول مهمة من الحقل أعلاه.",15,GRAY,8);
     list.addHeaderView(header,null,false);
 
     String data = getPreferences(MODE_PRIVATE).getString("drafts","");
     for (String line : data.split("\n")) if (!line.isEmpty()) drafts.add(Draft.fromLine(line));
     adapter = new DraftAdapter();
     list.setAdapter(adapter);
-    setContentView(list);
-    render();
-    if (Build.VERSION.SDK_INT >= 33 && !getPreferences(MODE_PRIVATE).getBoolean("asked", false)
-            && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != 0) {
-      getPreferences(MODE_PRIVATE).edit().putBoolean("asked", true).apply();
-      requestNotifications();
+    voice = new ArabicVoice(this,(active,error) -> {
+      playing = active;
+      orb.playing(active);
+      caption.setText(active ? "اضغط لإيقاف الصوت" : "اضغط على الميكروفون وتكلّم");
+      if (error != null) issue(error);
+    });
+    setContentView(root);
+    showPage(state == null ? 0 : state.getInt("tab",0));
+    if (state != null) {
+      command.setText(state.getString("command",""));
+      entry.setText(state.getString("entry",""));
+      response.setText(state.getString("reply",response.getText().toString()));
     }
   }
+
+  @Override protected void onSaveInstanceState(Bundle state) {
+    state.putInt("tab",page);
+    state.putString("command",command.getText().toString());
+    state.putString("entry",entry.getText().toString());
+    state.putString("reply",response.getText().toString());
+    super.onSaveInstanceState(state);
+  }
+
+  private void updateSound() {
+    sound.setText(audible ? "كتم الرد" : "تفعيل الرد");
+  }
+
+  private void showPage(int target) {
+    if (playing) voice.stop();
+    hideKeyboard();
+    page = target;
+    home.setVisibility(page==0 ? View.VISIBLE : View.GONE);
+    tasks.setVisibility(page==1 ? View.VISIBLE : View.GONE);
+    schedule.setVisibility(page==2 ? View.VISIBLE : View.GONE);
+    for(int i=0;i<tabs.length;i++) {
+      tabs[i].setSelected(i==page);
+      tabs[i].setTextColor(i==page ? PAPER : GRAY);
+      tabs[i].setBackground(shape(i==page ? TEAL : PAPER,14));
+    }
+    render();
+    list.setSelection(0);
+    if (page==2) refreshReminders();
+  }
+
+  private void issue(String message) {
+    status.setText(message);
+    status.setVisibility(View.VISIBLE);
+    list.setSelection(0);
+  }
+
+  private void help() {
+    new AlertDialog.Builder(this).setTitle("الأوامر الصوتية والكتابية")
+        .setMessage("• أضف مهمة مراجعة الطلبات\n• مسودة دين للمراجعة\n• إيش باقي عليّ؟\n• اقرأ مهامي\n• متى التذكير القادم؟\n\nيعتمد الصوت على خدمات هاتفك. قد تعالج هذه الخدمات الكلام والنص عبر الإنترنت. تجنّب ذكر بيانات حساسة.\n\nلضبط النطق اختر صوتًا عربيًا من إعدادات تحويل النص إلى كلام.")
+        .setPositiveButton("تم",null).setNeutralButton("ضبط النطق",(d,i) -> {
+          try { startActivity(new Intent("com.android.settings.TTS_SETTINGS")); }
+          catch (ActivityNotFoundException | SecurityException missing) { issue("ابحث في إعدادات الهاتف عن تحويل النص إلى كلام."); }
+        }).show();
+  }
+
+  private void listen() {
+    if (playing) { voice.stop(); return; }
+    if (!getPreferences(MODE_PRIVATE).getBoolean("voiceNotice",false)) {
+      new AlertDialog.Builder(this).setTitle("التحدث إلى المصلي")
+        .setMessage("يفتح الميكروفون خدمة التعرّف على الكلام في هاتفك. قد تستخدم خدمات الصوت الإنترنت لمعالجة كلامك أو قراءة الرد. تجنّب بيانات المرضى والمعلومات المالية الحساسة.")
+        .setNegativeButton("إلغاء",null).setPositiveButton("تحدّث",(d,i) -> {
+          getPreferences(MODE_PRIVATE).edit().putBoolean("voiceNotice",true).apply();
+          openRecognizer();
+        }).show();
+    } else openRecognizer();
+  }
+
+  private void openRecognizer() {
+    voice.stop();
+    status.setVisibility(View.GONE);
+    Intent speech = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        .putExtra(RecognizerIntent.EXTRA_LANGUAGE,"ar-SA")
+        .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,1)
+        .putExtra(RecognizerIntent.EXTRA_PROMPT,"قل أمرك بالعربية");
+    try { startActivityForResult(speech,LISTEN); }
+    catch (ActivityNotFoundException | SecurityException missing) {
+      issue("خدمة التعرّف على الكلام غير متاحة. فعّلها في هاتفك أو استخدم ميكروفون لوحة المفاتيح في حقل الأمر.");
+    }
+  }
+
+  @Override protected void onActivityResult(int request,int result,Intent intent) {
+    super.onActivityResult(request,result,intent);
+    if (request != LISTEN) return;
+    ArrayList<String> phrases = result==RESULT_OK && intent!=null
+        ? intent.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS) : null;
+    if (phrases==null || phrases.isEmpty() || phrases.get(0)==null || phrases.get(0).trim().isEmpty()) {
+      issue("لم يصل أمر صوتي. اضغط الميكروفون للمحاولة من جديد.");
+      return;
+    }
+    runCommand(phrases.get(0));
+  }
+
+  private void hideKeyboard() {
+    getSystemService(InputMethodManager.class).hideSoftInputFromWindow(list.getWindowToken(),0);
+    list.clearFocus();
+  }
+
+  private void submit() {
+    String text = command.getText().toString().trim();
+    if (text.isEmpty()) { command.setError("اكتب أمرًا أولًا"); return; }
+    hideKeyboard();
+    command.setText("");
+    runCommand(text);
+  }
+
+  private void answer(String message) {
+    status.setVisibility(View.GONE);
+    response.setText(message);
+    list.setSelection(0);
+    if (audible) voice.speak(message);
+  }
+
+  private void runCommand(String text) {
+    voice.stop();
+    if (text.length()>500) { issue("الأمر طويل. اختصره إلى ٥٠٠ حرف أو أقل."); return; }
+    lastCommand.setText("أنت  •  " + text);
+    lastCommand.setVisibility(View.VISIBLE);
+    Assistant a = Assistant.parse(text);
+    switch(a.action) {
+      case SUMMARY: answer(Assistant.summary(drafts,false)); break;
+      case READ: answer(Assistant.summary(drafts,true)); break;
+      case NEXT: answer(reminderText()); break;
+      case HELP: answer("أقدر ألخّص مهامك وأقرأها وأعرض موعد التذكير. لإضافة مهمة قل أضف مهمة ثم اذكر التفاصيل."); break;
+      case TASK: case DEBT:
+        review(a.body,a.action==Assistant.Action.DEBT);
+        break;
+      default:
+        answer("لم أتعرّف على الأمر. جرّب «اقرأ مهامي» أو «أضف مهمة» متبوعة بالتفاصيل.");
+        if (command.length()==0) command.setText(text);
+    }
+  }
+
+  private void review(String text, boolean debt) {
+    EditText field = new EditText(this);
+    field.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+    field.setSingleLine();
+    field.setFilters(new InputFilter[]{new InputFilter.LengthFilter(500)});
+    field.setText(text);
+    field.setSelection(field.length());
+    field.setHint("اكتب التفاصيل");
+    String prompt = "راجع النص قبل الحفظ. لا يوجد تنبيه خاص بهذا العنصر.";
+    answer(prompt);
+    AlertDialog dialog = new AlertDialog.Builder(this).setTitle(debt ? "مراجعة مسودة دين" : "مراجعة المهمة")
+        .setMessage(prompt).setView(field).setNegativeButton("إلغاء",null)
+        .setPositiveButton("حفظ",null).show();
+    dialog.setOnDismissListener(d -> {
+      if (prompt.contentEquals(response.getText())) {
+        voice.stop();
+        response.setText("لم يُحفظ أي تغيير.");
+      }
+    });
+    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+      String value = Draft.clean(field.getText().toString());
+      if (value.isEmpty()) { field.setError("أدخل التفاصيل"); return; }
+      drafts.add(new Draft(debt,value,false));
+      save();
+      answer(debt ? "حفظت المسودة في قائمتك." : "أضفت المهمة إلى قائمتك.");
+      dialog.dismiss();
+    });
+  }
+
+  private String reminderText() {
+    if (!ReminderReceiver.enabled(this)) return "الإشعارات متوقفة. فعّلها من التذكيرات.";
+    return "التذكير القادم " + Assistant.next(java.time.Instant.now())
+        + (ReminderReceiver.exact(this) ? "." : " وقد يتأخر.");
+  }
+
+  @Override protected void onStop() { voice.stop(); super.onStop(); }
+  @Override protected void onDestroy() { voice.close(); super.onDestroy(); }
 
   private void requestNotifications() {
     requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 1);
@@ -164,6 +419,7 @@ public class MainActivity extends Activity {
 
   private void refreshReminders() {
     ReminderReceiver.refresh(this);
+    nextTime.setText(reminderText());
     boolean enabled = ReminderReceiver.enabled(this);
     boolean exact = ReminderReceiver.exact(this);
     reminderSettings.setText(!enabled ? "الإشعارات متوقفة  •  تفعيل" :
@@ -173,7 +429,10 @@ public class MainActivity extends Activity {
 
   private void configureReminders() {
     if (Build.VERSION.SDK_INT >= 33
-            && shouldShowRequestPermissionRationale(android.Manifest.permission.POST_NOTIFICATIONS)) {
+            && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != 0
+            && (!getPreferences(MODE_PRIVATE).getBoolean("asked",false)
+                || shouldShowRequestPermissionRationale(android.Manifest.permission.POST_NOTIFICATIONS))) {
+      getPreferences(MODE_PRIVATE).edit().putBoolean("asked",true).apply();
       requestNotifications();
       return;
     }
@@ -215,6 +474,7 @@ public class MainActivity extends Activity {
       if (d.debt) debts++;
       else if (!d.done) tasks++;
     }
+    totals.setText("مهام مفتوحة   " + tasks + "      •      مسودات   " + debts);
     count.setText("قائمتي   •   مهام مفتوحة " + tasks + "   |   مسودات " + debts);
     empty.setVisibility(drafts.isEmpty() ? View.VISIBLE : View.GONE);
     adapter.notifyDataSetChanged();
@@ -248,7 +508,7 @@ public class MainActivity extends Activity {
   }
 
   private class DraftAdapter extends BaseAdapter {
-    @Override public int getCount() { return drafts.size(); }
+    @Override public int getCount() { return page==1 ? drafts.size() : 0; }
     @Override public Draft getItem(int position) { return drafts.get(getCount()-1-position); }
     @Override public long getItemId(int position) { return position; }
 
