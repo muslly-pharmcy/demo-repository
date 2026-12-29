@@ -18,34 +18,36 @@ final class ConversationPanelView extends LinearLayout {
   private final Activity host;
   private final ConversationSession.LocalModel model;
   private final ConversationSession session;
-  private final Runnable manualHandoff;
+  private final Runnable manualHandoff,invalidatePlanning;
+  private final ConfirmedPlanningContext planning;
   private final ExecutorService worker=Executors.newSingleThreadExecutor();
   private final LinearLayout transcript;
-  private final TextView modelStatus,status,device;
+  private final TextView modelStatus,status,device,planningScope;
   private final EditText composer;
   private final Button send,stop,clear,review,recheck;
   private boolean running,stopping,closed;
   private long epoch;
   private ConversationSession.Turn reviewedDraft;
 
-  ConversationPanelView(Activity activity,ConversationSession.LocalModel local,Runnable handoff){
-    super(activity);host=activity;model=local;session=new ConversationSession(local);manualHandoff=handoff;
+  ConversationPanelView(Activity activity,ConversationSession.LocalModel local,Runnable handoff,ConfirmedPlanningContext confirmedPlanning,Runnable onPlanningClear){
+    super(activity);host=activity;model=local;session=new ConversationSession(local);manualHandoff=handoff;planning=confirmedPlanning;invalidatePlanning=onPlanningClear;
     setOrientation(VERTICAL);setLayoutDirection(LAYOUT_DIRECTION_RTL);setSaveEnabled(false);
     setPadding(dp(14),dp(14),dp(14),dp(14));setBackground(shape(PAPER,20));
     text(this,"المحادثة الذكية",21,NAVY,true);
     modelStatus=text(this,"",16,AMBER,true);
     device=text(this,"",14,GRAY,false);
     text(this,"المحادثة مؤقتة داخل التطبيق؛ لا يحفظ التطبيق الرسائل في السجلات ولا يرسلها خارجه. الرد مسودة فقط. لا تكتب بيانات المرضى أو الأسرار.",15,GRAY,false);
+    planningScope=text(this,"",15,TEAL,true);
     transcript=new LinearLayout(host);transcript.setOrientation(VERTICAL);put(this,transcript,8);
     composer=new EditText(host);composer.setHint("اكتب ما تريد ترتيبه… (حتى ١٢٠٠ حرف)");composer.setContentDescription("نص المحادثة");composer.setTextColor(NAVY);composer.setHintTextColor(GRAY);composer.setTextSize(17);composer.setMinHeight(dp(72));composer.setMaxLines(5);composer.setSaveEnabled(false);composer.setFreezesText(false);composer.setBackground(shape(0xffeff5f5,12));composer.setPadding(dp(12),dp(10),dp(12),dp(10));put(this,composer,10);
     send=button("إرسال",TEAL,PAPER);send.setOnClickListener(v->sendTurn());
     stop=button("إيقاف الرد",PALE,AMBER);stop.setOnClickListener(v->cancelPending());
-    clear=button("مسح المحادثة",MINT,TEAL);clear.setOnClickListener(v->new AlertDialog.Builder(host).setTitle("مسح المحادثة المؤقتة؟").setMessage("يمسح التطبيق رسائل المحادثة ونص الكتابة من هذه الشاشة ومن سياق التطبيق. لا يضمن مسح أي نسخة لدى لوحة المفاتيح أو نظام الهاتف أو تطبيقات أخرى.").setNegativeButton("رجوع",null).setPositiveButton("مسح",(d,i)->clearChat()).show());
+    clear=button("مسح المحادثة",MINT,TEAL);clear.setOnClickListener(v->new AlertDialog.Builder(host).setTitle("مسح المحادثة المؤقتة؟").setMessage("يمسح التطبيق رسائل المحادثة ونص الكتابة من هذه الشاشة ومن سياق التطبيق. يزيل القيود المؤكدة ومسودة الخطة المعروضة. تبقى حقول ومهام المخطط المدخلة غير مؤكدة حتى تراجعها مجددًا. لا يضمن مسح أي نسخة لدى لوحة المفاتيح أو نظام الهاتف أو تطبيقات أخرى.").setNegativeButton("رجوع",null).setPositiveButton("مسح",(d,i)->clearChat()).show());
     review=button("راجع المسودة وافتح المخطط اليدوي",MINT,TEAL);review.setOnClickListener(v->reviewDraft());
     recheck=button("تحديث حالة النموذج",PALE,AMBER);recheck.setOnClickListener(v->refreshStatus());
     status=text(this,"",15,GRAY,true);status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
     composer.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int x){}public void onTextChanged(CharSequence s,int a,int b,int c){refreshStatus();}public void afterTextChanged(Editable e){}});
-    renderHistory();refreshStatus();
+    updatePlanningScope();renderHistory();refreshStatus();
   }
   private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
   private GradientDrawable shape(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
@@ -53,6 +55,14 @@ final class ConversationPanelView extends LinearLayout {
   private TextView text(LinearLayout p,String value,int sp,int color,boolean bold){TextView t=new TextView(host);t.setText(value);t.setTextSize(sp);t.setTextColor(color);if(bold)t.setTypeface(Typeface.DEFAULT_BOLD);t.setTextIsSelectable(false);return put(p,t,6);}
   private Button button(String label,int color,int fg){Button b=new Button(host);b.setText(label);b.setTextColor(fg);b.setTextSize(16);b.setMinHeight(dp(48));b.setBackground(shape(color,12));return put(this,b,8);}
   private ConversationSession.ModelState currentState(){try{ConversationSession.ModelState s=model==null?null:model.state();return s==null?ConversationSession.ModelState.UNAVAILABLE:s;}catch(RuntimeException|LinkageError e){return ConversationSession.ModelState.UNAVAILABLE;}}
+  void updatePlanningScope(){
+    ConfirmedPlanningContext.Confirmed c=planning.current();
+    planningScope.setText(c==null?"لا توجد قيود تخطيط مؤكدة في سياق التطبيق. راجع المخطط اليدوي.":c.label());
+    updateClearAvailability();
+  }
+  private void updateClearAvailability(){
+    clear.setEnabled(running||!session.history().isEmpty()||composer.length()>0||planning.hasScope());
+  }
   void refreshStatus(){
     if(closed)return;
     ConversationSession.ModelState state=currentState();boolean ready=state==ConversationSession.ModelState.READY;
@@ -62,7 +72,7 @@ final class ConversationPanelView extends LinearLayout {
     String preflight=(Build.VERSION.SDK_INT>=33&&abi)?"إصدار النظام والمعمارية مناسبين مبدئيًا؛ يلزم إثبات الذاكرة والنموذج.":"إصدار النظام أو المعمارية لا يطابقان شروط هذا المحرك.";
     if(!ready)device.setText(preflight+" لا استيراد أو تفعيل قبل التحقق الفعلي.");else device.setText("ردود محلية مقترحة للمراجعة؛ لا تنفيذ تلقائي.");
     composer.setEnabled(ready&&!running);send.setEnabled(ready&&!running&&!composer.getText().toString().trim().isEmpty());stop.setEnabled(running&&!stopping);
-    clear.setEnabled(running||!session.history().isEmpty()||composer.length()>0);
+    updateClearAvailability();
     review.setEnabled(!running&&manualHandoff!=null&&reviewedDraft!=null&&session.isCurrentDraft(reviewedDraft));
     recheck.setEnabled(!running);
   }
@@ -108,10 +118,10 @@ final class ConversationPanelView extends LinearLayout {
     else status.setText("جارٍ طلب الإيقاف؛ انتظر انتهاء المعالجة فعليًا.");
     refreshStatus();
   }
-  private void clearChat(){if(closed)return;epoch++;reviewedDraft=null;session.clear();composer.setText("");if(running)stopping=true;renderHistory();status.setText(running?"مُسحت المحادثة. انتظر انتهاء الطلب الملغى.":"مُسحت المحادثة من سياق التطبيق.");refreshStatus();}
+  private void clearChat(){if(closed)return;invalidatePlanning.run();epoch++;reviewedDraft=null;session.clear();composer.setText("");if(running)stopping=true;renderHistory();status.setText(running?"مُسحت المحادثة. انتظر انتهاء الطلب الملغى.":"مُسحت المحادثة من سياق التطبيق.");refreshStatus();}
   private void reviewDraft(){
     final ConversationSession.Turn draft=reviewedDraft;if(closed||running||draft==null||!session.isCurrentDraft(draft)||manualHandoff==null)return;
     new AlertDialog.Builder(host).setTitle("راجع المسودة قبل التخطيط").setMessage(draft.text+"\n\nلن تُحفظ أو تُفسَّر الرسالة كأوامر. أدخل المهام والمدة والأولوية بنفسك في المخطط اليدوي.").setNegativeButton("رجوع",null).setPositiveButton("فتح المخطط اليدوي",(d,i)->{if(!closed&&!running&&session.isCurrentDraft(draft))manualHandoff.run();}).show();
   }
-  void closePanel(){if(closed)return;closed=true;epoch++;reviewedDraft=null;session.clear();composer.setText("");transcript.removeAllViews();worker.shutdown();}
+  void closePanel(){if(closed)return;planning.clear();updatePlanningScope();closed=true;epoch++;reviewedDraft=null;session.clear();composer.setText("");transcript.removeAllViews();worker.shutdown();}
 }
