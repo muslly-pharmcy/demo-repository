@@ -21,7 +21,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   eval:
-    if: ${{ github.repository_id == '1310508665' && github.event.repository.private == false && github.ref == 'refs/heads/experiment/musaly-ai-secretary' && github.run_attempt == 1 && ((github.event_name == 'push' && contains(github.event.head_commit.added, '.github/workflows/musaly-qwen-conversation-eval.yml')) || (github.event_name == 'workflow_dispatch' && inputs.confirm_public_synthetic)) }}
+    if: ${{ github.repository_id == '1310508665' && github.event.repository.private == false && github.ref == 'refs/heads/experiment/musaly-ai-secretary' && github.run_attempt == 1 && ((github.event_name == 'push' && github.event.before == '66f76bd6c63cc2b530142f37926cb577e03054af' && (github.event.head_commit.modified == null || contains(github.event.head_commit.modified, '.github/workflows/musaly-qwen-conversation-eval.yml')) && !contains(github.event.head_commit.added, '.github/workflows/musaly-qwen-conversation-eval.yml') && !contains(github.event.head_commit.removed, '.github/workflows/musaly-qwen-conversation-eval.yml')) || (github.event_name == 'workflow_dispatch' && inputs.confirm_public_synthetic)) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 32
     steps:

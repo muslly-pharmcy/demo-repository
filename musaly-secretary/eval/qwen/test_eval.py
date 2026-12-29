@@ -9,23 +9,40 @@ def response(content,**msg):
             'usage':{'completion_tokens':10,'prompt_tokens':20,'total_tokens':30}}
 
 def public_event():
-    return {'repository':{'id':int(e.REPO_ID),'private':False},'ref':e.REF,'head_commit':{'added':[e.WORKFLOW]}}
+    return {'repository':{'id':int(e.REPO_ID),'private':False},'ref':e.REF,'before':e.RETRY_PREDECESSOR,
+            'after':'a'*40,'head_commit':{'modified':[e.WORKFLOW]}}
 
 def public_env():
     return {'GITHUB_ACTIONS':'true','RUNNER_ENVIRONMENT':'github-hosted','RUNNER_OS':'Linux',
             'GITHUB_REF':e.REF,'GITHUB_REPOSITORY_ID':e.REPO_ID,'GITHUB_REPOSITORY':'muslly-pharmcy/demo-repository',
-            'GITHUB_RUN_ATTEMPT':'1','GITHUB_EVENT_NAME':'push'}
+            'GITHUB_RUN_ATTEMPT':'1','GITHUB_EVENT_NAME':'push','GITHUB_SHA':'a'*40}
 
 class HarnessTests(unittest.TestCase):
-    def test_exact_first_push_and_public_guard(self):
+    def test_exact_retry_push_and_public_guard(self):
         self.assertTrue(e.approved_event(public_env(),public_event(),e.DEFAULT))
         for key,value in [('GITHUB_RUN_ATTEMPT','2'),('GITHUB_REF','refs/heads/main'),('RUNNER_ENVIRONMENT','self-hosted'),('GITHUB_REPOSITORY_ID','1')]:
             self.assertFalse(e.approved_event({**public_env(),key:value},public_event(),e.DEFAULT))
         event=public_event();event['repository']['private']=True
         self.assertFalse(e.approved_event(public_env(),event,e.DEFAULT))
-        event=public_event();event['head_commit']['added']=[]
-        self.assertFalse(e.approved_event(public_env(),event,e.DEFAULT))
+        for key,value in [('before','b'*40),('before',None),('after','b'*40),('ref','refs/heads/main')]:
+            event=public_event();event[key]=value
+            self.assertFalse(e.approved_event(public_env(),event,e.DEFAULT))
+        for commit in ({'modified':[]},{'modified':['unrelated.md']},{'modified':[e.WORKFLOW],'removed':[e.WORKFLOW]},
+                       {'added':[e.WORKFLOW]}, {'modified':e.WORKFLOW}):
+            event=public_event();event['head_commit']=commit
+            self.assertFalse(e.approved_event(public_env(),event,e.DEFAULT))
         self.assertFalse(e.approved_event(public_env(),public_event(),'qwen3-1.7b-q4'))
+
+    def test_actions_omitted_file_arrays_only_allowed_for_exact_retry(self):
+        event=public_event();event['head_commit']={'id':event['after']}
+        self.assertTrue(e.approved_event(public_env(),event,e.DEFAULT))
+        event['before']='b'*40
+        self.assertFalse(e.approved_event(public_env(),event,e.DEFAULT))
+        event=public_event();event.pop('head_commit')
+        self.assertTrue(e.approved_event(public_env(),event,e.DEFAULT))
+        self.assertFalse(e.approved_event({**public_env(),'GITHUB_RUN_ATTEMPT':'2'},event,e.DEFAULT))
+        event['repository']['private']=True
+        self.assertFalse(e.approved_event(public_env(),event,e.DEFAULT))
 
     def test_manual_model_requires_confirmation(self):
         env={**public_env(),'GITHUB_EVENT_NAME':'workflow_dispatch'}

@@ -8,6 +8,7 @@ CONFIG=json.loads((ROOT/'models.json').read_text())
 SCENARIOS=json.loads((ROOT/'scenarios.json').read_text())
 WORKFLOW='.github/workflows/musaly-qwen-conversation-eval.yml'
 REPO_ID='1310508665'
+RETRY_PREDECESSOR='66f76bd6c63cc2b530142f37926cb577e03054af'
 REF='refs/heads/experiment/musaly-ai-secretary'
 PORT=18085
 BASE='http://127.0.0.1:18085'
@@ -32,8 +33,22 @@ def approved_event(env,event,model):
         or env.get('GITHUB_RUN_ATTEMPT')!='1' or model not in CONFIG['models']):
         return False
     if env.get('GITHUB_EVENT_NAME')=='push':
-        return (event.get('ref')==REF and model==DEFAULT
-                and WORKFLOW in (event.get('head_commit') or {}).get('added',[]))
+        commit=event.get('head_commit') or {}
+        if not isinstance(commit,dict):
+            return False
+        # Actions push payload may omit modified/added/removed arrays. The
+        # exact predecessor and workflow-only path filter authorize this one
+        # pending retry, not broad future pushes. Validate metadata if provided.
+        modified=commit.get('modified')
+        added=commit.get('added')
+        removed=commit.get('removed')
+        if any(x is not None and not isinstance(x,list) for x in (modified,added,removed)):
+            return False
+        return (event.get('ref')==REF and event.get('before')==RETRY_PREDECESSOR
+                and isinstance(event.get('after'),str) and re.fullmatch(r'[a-f0-9]{40}',event['after']) is not None
+                and event['after']==env.get('GITHUB_SHA') and event['after']!=RETRY_PREDECESSOR
+                and model==DEFAULT and (modified is None or WORKFLOW in modified)
+                and WORKFLOW not in (added or []) and WORKFLOW not in (removed or []))
     if env.get('GITHUB_EVENT_NAME')=='workflow_dispatch':
         inputs=event.get('inputs') or {}
         return (inputs.get('confirm_public_synthetic') in (True,'true') and inputs.get('model')==model)
