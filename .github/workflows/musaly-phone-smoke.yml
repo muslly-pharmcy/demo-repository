@@ -34,12 +34,24 @@ jobs:
             sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           fi
           emulator -accel-check
-          echo no | avdmanager create avd -n musaly33 -k "system-images;android-33;google_apis;x86_64"
-          emulator -avd musaly33 -port 5554 -cores 3 -memory 4608 -partition-size 5120 -no-window -no-audio -gpu swiftshader_indirect -no-snapshot -no-boot-anim > "$RUNNER_TEMP/emu.log" 2>&1 &
-          trap 'adb -s emulator-5554 emu kill || true; tail -n 12 "$RUNNER_TEMP/emu.log"' EXIT
+          export ANDROID_USER_HOME="$HOME/.android" ANDROID_EMULATOR_HOME="$HOME/.android" ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n musaly33 -p "$ANDROID_AVD_HOME/musaly33.avd" -k "system-images;android-33;google_apis;x86_64"
+          test -s "$ANDROID_AVD_HOME/musaly33.avd/config.ini"
+          printf 'avd.ini.encoding=UTF-8\npath=%s/musaly33.avd\ntarget=android-33\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/musaly33.ini"
+          emulator -list-avds | grep musaly33
+          adb start-server
+          emulator -avd musaly33 -port 5554 -cores 3 -memory 4608 -partition-size 5120 -no-window -no-audio -gpu swiftshader -no-snapshot -no-boot-anim > "$RUNNER_TEMP/emu.log" 2>&1 &
+          emupid=$!
+          trap 'adb -s emulator-5554 emu kill || true; tail -n 35 "$RUNNER_TEMP/emu.log"' EXIT
           curl --fail --location --proto '=https' --retry 2 --max-time 240 --max-filesize 639446688 'https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q8_0.gguf' -o "$RUNNER_TEMP/model.gguf"
           echo "9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031  $RUNNER_TEMP/model.gguf" | sha256sum -c -
-          timeout 240 bash -c 'until [[ $(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d "\r") == 1 ]]; do sleep 3; done'
+          for i in {1..70}; do
+            kill -0 "$emupid"
+            if [[ $(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d "\r") == 1 ]]; then break; fi
+            sleep 3
+          done
+          sleep 4
           adb -s emulator-5554 shell input keyevent 82
           adb -s emulator-5554 install "$apk"
           adb -s emulator-5554 push "$RUNNER_TEMP/model.gguf" /sdcard/Download/Qwen3-0.6B-Q8_0.gguf
