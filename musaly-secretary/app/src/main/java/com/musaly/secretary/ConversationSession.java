@@ -34,7 +34,12 @@ final class ConversationSession {
     static final class Message {
         final Role role;
         final String text;
-        private Message(Role role, String text) { this.role = role; this.text = text; }
+        // Application metadata, not content produced by or interpreted from the model.
+        final boolean earlierContextOmitted;
+        private Message(Role role, String text) { this(role, text, false); }
+        private Message(Role role, String text, boolean omitted) {
+            this.role = role; this.text = text; this.earlierContextOmitted = omitted;
+        }
     }
     interface LocalModel {
         ModelState state();
@@ -160,7 +165,7 @@ final class ConversationSession {
             if (!acceptableFinal(reply)) return turn(Status.INVALID_FINAL);
             reply = reply.trim();
             history.add(new Message(Role.USER, request.user));
-            history.add(new Message(Role.ASSISTANT, reply));
+            history.add(new Message(Role.ASSISTANT, reply, request.omitted));
             while (history.size() > 2 * MAX_PAIRS) {
                 history.subList(0, 2).clear();
                 historyOmitted = true;
