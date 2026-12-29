@@ -307,6 +307,7 @@ public class MainActivity extends Activity {
   private void showPage(int target) {
     if (playing) voice.stop();
     hideKeyboard();
+    if(page==3&&target!=3&&planner!=null)planner.pauseChat();
     page = target;
     home.setVisibility(page==0 ? View.VISIBLE : View.GONE);
     tasks.setVisibility(page==1 ? View.VISIBLE : View.GONE);
@@ -457,8 +458,8 @@ public class MainActivity extends Activity {
         + (ReminderReceiver.exact(this) ? "." : " وقد يتأخر.");
   }
 
-  @Override protected void onPause() { if (voice!=null) voice.stop(); super.onPause(); }
-  @Override protected void onDestroy() { voice.close(); super.onDestroy(); }
+  @Override protected void onPause() { if (voice!=null) voice.stop(); if(planner!=null)planner.pauseChat(); super.onPause(); }
+  @Override protected void onDestroy() { if(planner!=null)planner.closeChat(); voice.close(); super.onDestroy(); }
 
   private void requestNotifications() {
     if (Build.VERSION.SDK_INT >= 33) {
@@ -468,6 +469,7 @@ public class MainActivity extends Activity {
 
   @Override protected void onResume() {
     super.onResume();
+    if(planner!=null)planner.refreshChat();
     refreshReminders();
   }
 

@@ -15,21 +15,21 @@ final class PlannerDashboardView extends LinearLayout {
   private static final int NAVY=0xff123740, TEAL=0xff006e63, AMBER=0xff8a4606,
       MINT=0xffdcf5ed, PAPER=0xffffffff, PALE=0xffffedce, GRAY=0xff46646e;
   private final Activity host;
+  private final ConversationPanelView chatPanel;
   private final ArrayList<ManualPlanInput.Entry> rows=new ArrayList<>();
   private final EditText title,duration,from,to;
   private final Spinner priority;
   private final CheckBox required;
   private final LinearLayout taskRows,proposal;
   private final TextView count,status;
-  PlannerDashboardView(Activity activity){
+  PlannerDashboardView(Activity activity){this(activity,null);}
+  PlannerDashboardView(Activity activity,ConversationSession.LocalModel local){
     super(activity);host=activity;setOrientation(VERTICAL);setLayoutDirection(LAYOUT_DIRECTION_RTL);setSaveEnabled(false);
     LinearLayout hero=card(this,NAVY,14);
     text(hero,"خطتي اليوم",24,PAPER,true);
     text(hero,"رتّب وقتك حسب الأولوية والمدة",16,0xffbafbea,false);
     text(hero,"التخطيط الحسابي المحلي • مسودة للمراجعة",14,0xffffdc99,true);
-    LinearLayout chat=card(this,PAPER,14);
-    text(chat,"المحادثة الذكية",19,NAVY,true);
-    text(chat,"محرك المحادثة غير مفعّل في هذه النسخة. لا توجد إجابات مولّدة هنا. جرب التخطيط اليدوي دون اتصال.",15,GRAY,false);
+    chatPanel=put(this,new ConversationPanelView(host,local,this::focusManualPlanner),10);
     LinearLayout form=card(this,PAPER,14);
     text(form,"١ • وقت العمل المتاح",19,NAVY,true);
     text(form,"خطة شخص واحد في يوم واحد. اكتب الوقت بصيغة 09:30. لا نفترض وقتًا أو مدة.",15,GRAY,false);
@@ -54,6 +54,10 @@ final class PlannerDashboardView extends LinearLayout {
     required.setOnCheckedChangeListener((b,c)->invalidateProposal());
     renderTasks();
   }
+  private void focusManualPlanner(){from.requestFocus();from.requestRectangleOnScreen(new android.graphics.Rect(0,0,from.getWidth(),from.getHeight()));}
+  void pauseChat(){chatPanel.cancelPending();}
+  void refreshChat(){chatPanel.refreshStatus();}
+  void closeChat(){chatPanel.closePanel();}
   private int dp(int v){return Math.round(v*getResources().getDisplayMetrics().density);}
   private GradientDrawable bg(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
   private <T extends View>T put(LinearLayout parent,T v,int gap){LayoutParams lp=new LayoutParams(-1,-2);lp.topMargin=dp(gap);parent.addView(v,lp);return v;}
