@@ -74,7 +74,7 @@ public final class ReminderReceiver extends BroadcastReceiver {
                 new Intent(context, MainActivity.class)
                         .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP), FLAGS);
         Notification notification = new Notification.Builder(context, CHANNEL)
-                .setSmallIcon(android.R.drawable.ic_popup_reminder)
+                .setSmallIcon(R.drawable.reminder)
                 .setContentTitle("سكرتير المصلي • " + AdenSchedule.TIMES.get(id))
                 .setContentText("حان وقت مراجعة مهامك ومسوداتك.")
                 .setContentIntent(open).setAutoCancel(true)
