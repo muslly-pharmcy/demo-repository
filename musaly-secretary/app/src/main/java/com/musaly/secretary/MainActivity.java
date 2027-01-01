@@ -366,9 +366,12 @@ public class MainActivity extends Activity {
       .setNegativeButton("إلغاء",null).setPositiveButton("اقرأ",(d,i)->voice.speak(message)).show();
   }
 
+  private boolean contactPickPending=false;
+  void selectPhoneContact(){if(!contactPickPending)contactPickPending=PhoneContactHandoff.start(this);}
   void openPhoneFiles(){if(phoneFiles!=null)phoneFiles.menu();}
   @Override protected void onActivityResult(int request,int result,Intent intent) {
     super.onActivityResult(request,result,intent);
+    if(request==PhoneContactHandoff.PICK){boolean pending=contactPickPending;contactPickPending=false;PhoneContactHandoff.result(this,request,result,intent,pending);return;}
     if(backup!=null&&backup.result(request,result,intent))return;
     if(phoneFiles!=null&&phoneFiles.result(request,result,intent))return;
     if (request==ConversationPanelView.PICK && planner!=null) planner.modelResult(result,intent);
