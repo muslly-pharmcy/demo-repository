@@ -13,7 +13,7 @@ def find(label,contains=False,timeout=30):
             if n.get("enabled")=="true" and any(label in n.get(k,"") if contains else label==n.get(k,"") for k in ("text","content-desc")) and n.get("bounds"):
                 return n
         time.sleep(1)
-    raise AssertionError("Missing expected UI status: "+label)
+    raise AssertionError("Missing expected UI status: "+label+"; synthetic visible labels="+str([n.get("text","")[:180] for n in nodes() if n.get("text")]))
 def tap(label,contains=False,timeout=30):
     n=find(label,contains,timeout)
     x,y,r,b=map(int,re.findall(r"\d+",n.get("bounds"))); assert r>x and b>y
@@ -39,9 +39,26 @@ find("النموذج موثّق • جاهز لتلقّي سؤالك")
 print("PASS actual Android SAF import, exact verified 4B file and device memory admission")
 tap("نص المحادثة")
 adb("shell","input","text","Reply%sin%sArabic:%sprioritize%surgent%smedicine%sthen%sorganize%sthe%soffice.")
+# Verify text entered and hide IME only when shown, to keep transcript visible.
+find("Reply in Arabic: prioritize urgent medicine then organize the office.")
+if "mInputShown=true" in adb("shell","dumpsys","input_method"):
+    adb("shell","input","keyevent","4")
 tap("إرسال")
 start=time.monotonic()
-find("المساعد • مسودة للمراجعة",False,210)
+# Distinguish confirmed start, observed visible failure, and completion; never infer success from timeout.
+seen_start=False
+deadline=start+210
+while time.monotonic()<deadline:
+    ns=nodes()
+    visible=[n.get("text","") for n in ns if n.get("text")]
+    if "المساعد • مسودة للمراجعة" in visible: break
+    if any("إعداد الرد" in t or "ما زال النموذج يعمل" in t for t in visible): seen_start=True
+    failures=[t for t in visible if t.startswith(("تعذّر إكمال الرد","لم يكتمل الرد","لم يُقبل الرد","النموذج غير متاح","تعذّر الرد"))]
+    if failures: raise AssertionError("Observed app failure after start="+str(seen_start)+": "+str(failures))
+    if time.monotonic()-start>10 and not seen_start:
+        raise AssertionError("No verified generation start; synthetic visible labels="+str(visible))
+    time.sleep(1)
+else: raise AssertionError("No completed answer within 210 seconds; started="+str(seen_start)+" synthetic visible labels="+str(visible))
 texts=[n.get("text","") for n in nodes()]
 expected=[t for t in texts if "الدواء" in t and ("المكتب" in t or "ترتيب" in t)]
 assert expected and all("<think>" not in t and "<|" not in t for t in expected)
