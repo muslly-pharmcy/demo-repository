@@ -57,6 +57,7 @@ final class PlannerDashboardView extends LinearLayout {
     renderTasks();
   }
   private void focusManualPlanner(){from.requestFocus();from.requestRectangleOnScreen(new android.graphics.Rect(0,0,from.getWidth(),from.getHeight()));}
+  void acceptConversation(String text){chatPanel.acceptFromHome(text);}
   void modelResult(int result,android.content.Intent data){chatPanel.modelResult(result,data);}
   void pauseChat(){chatPanel.cancelPending();}
   void refreshChat(){chatPanel.refreshStatus();}
