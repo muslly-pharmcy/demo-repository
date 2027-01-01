@@ -1,0 +1,55 @@
+name: Musaly stable-signing upgrade gate (disposable)
+on:
+  push:
+    branches: [experiment/musaly-stable-signing-gate]
+    paths:
+      - 'musaly-secretary/release/**'
+      - '.github/workflows/musaly-stable-signing-gate.yml'
+permissions:
+  actions: read
+  contents: read
+jobs:
+  signing-gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: Musaly-Voice-0.7.2
+          run-id: 53169908882
+          github-token: ${{ github.token }}
+          path: old
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: Musaly-Unified-0.7.3
+          run-id: 53178515260
+          github-token: ${{ github.token }}
+          path: new
+      - name: Test gate and exact incompatible artifacts
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s musaly-secretary/release -v
+          echo 'bf9966901b6b6ee6796623a868349abd27451600711b4c72bced2606c66edf2e  old/Musaly-Voice-0.7.2-debug.apk' | sha256sum -c
+          echo 'c6b69bf502fcb1b9ad77a0026a8739416d0cbc5077f9e4ef9e577a447540dbc7  new/Musaly-Unified-0.7.3-debug.apk' | sha256sum -c
+          TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+          guard=(python3 musaly-secretary/release/verify_upgrade.py --tools "$TOOLS" --package com.musaly.secretary.voice)
+          if "${guard[@]}" --certificate-sha256 f7825e75bd78ea54eb80b57751fd8d3800977248afb2ed521477858af57bdb61 old/Musaly-Voice-0.7.2-debug.apk new/Musaly-Unified-0.7.3-debug.apk 2> rejection.txt; then
+            echo 'Unexpected upgrade acceptance'; exit 1
+          fi
+          grep -F 'Signing certificate differs' rejection.txt
+          echo 'PASS exact incompatible APK pair rejected'
+          # Disposable test key, never uploaded; not the user key or a release.
+          mkdir -p "$RUNNER_TEMP/musaly-qa-signing"
+          trap 'rm -rf "$RUNNER_TEMP/musaly-qa-signing"' EXIT
+          d="$RUNNER_TEMP/musaly-qa-signing"
+          keytool -genkeypair -keystore "$d/only-for-test.jks" -storetype JKS -alias disposable -keyalg RSA -keysize 2048 -validity 2 -storepass qa-only-1234 -keypass qa-only-1234 -dname 'CN=Musaly disposable emulator QA'
+          for pair in 'old/Musaly-Voice-0.7.2-debug.apk:old' 'new/Musaly-Unified-0.7.3-debug.apk:new'; do
+            src="${pair%:*}"; label="${pair##*:}"
+            "$TOOLS/apksigner" sign --ks "$d/only-for-test.jks" --ks-key-alias disposable --ks-pass pass:qa-only-1234 --key-pass pass:qa-only-1234 --out "$d/$label.apk" "$src"
+          done
+          pin=$("$TOOLS/apksigner" verify --print-certs "$d/old.apk" | awk '/^Signer #1 certificate SHA-256 digest: / {print $NF}')
+          "${guard[@]}" --certificate-sha256 "$pin" "$d/old.apk" "$d/new.apk"
+          echo 'PASS two version codes signed by one disposable signer; not an upgrade of the user phone.'
