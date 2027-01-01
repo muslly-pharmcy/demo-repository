@@ -48,7 +48,17 @@ assert adb("shell","getprop","ro.build.version.sdk")=="33"
 adb("shell","svc","wifi","disable");adb("shell","svc","data","disable")
 adb("shell","wm","size","1080x3200");adb("shell","wm","density","280")
 adb("shell","am","start","-W","-n",APP+"/com.musaly.secretary.MainActivity")
-tap("قائمتي")
+find("سكرتير المصلي • المحادثة والمهام")
+# Wait for the first layout and use the actual visible bottom-tab control.
+for attempt in range(3):
+    tab=find("قائمتي")
+    print("Agenda tab observed",tab.get("bounds"),tab.get("clickable"),tab.get("selected"))
+    tap("قائمتي")
+    try:
+        find("اكتب مهمة أو مسودة دين",timeout=8)
+        break
+    except AssertionError:
+        if attempt==2:raise
 fill("اكتب مهمة أو مسودة دين",TITLE)
 tap("إضافة مهمة")
 options();tap("الموعد والأولوية")
