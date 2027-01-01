@@ -1,0 +1,70 @@
+name: Musaly unified local secretary 0.7.3
+on:
+  push:
+    branches: [experiment/musaly-unified-secretary-073]
+    paths:
+      - 'musaly-secretary/**'
+      - 'musaly-secretary-native-generation-probe/**'
+      - '.github/workflows/musaly-unified-073.yml'
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: ggml-org/llama.cpp
+          ref: 2da0b02475e852c933bc6613ca86b9a2161440ee
+          persist-credentials: false
+          path: upstream-llama
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
+        with:
+          gradle-version: '8.10.2'
+      - name: Build and test Android app
+        working-directory: musaly-secretary
+        run: |
+          mkdir -p app/src/main/assets
+          cp ../upstream-llama/LICENSE app/src/main/assets/llama.cpp-LICENSE.txt
+          gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --no-daemon --max-workers=3 -PllamaSource="$GITHUB_WORKSPACE/upstream-llama"
+      - name: Check launcher, signature, native libraries and permissions
+        run: |
+          set -euo pipefail
+          apk=musaly-secretary/app/build/outputs/apk/debug/app-debug.apk
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/apksigner" verify --verbose --print-certs "$apk"
+          "$tools/zipalign" -c -P 16 4 "$apk"
+          "$tools/aapt2" dump badging "$apk" > badging.txt
+          grep -F "package: name='com.musaly.secretary.voice'" badging.txt
+          grep -F "launchable-activity: name='com.musaly.secretary.MainActivity'" badging.txt
+          "$tools/aapt2" dump permissions "$apk" > perms.txt
+          if grep -Eq 'INTERNET|ACCESS_NETWORK_STATE|MANAGE_EXTERNAL_STORAGE|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE' perms.txt; then exit 1; fi
+          for abi in arm64-v8a x86_64; do
+            unzip -p "$apk" "lib/$abi/libmusaly_local_dialogue.so" > "$RUNNER_TEMP/$abi.so"
+            nm -D "$RUNNER_TEMP/$abi.so" > "$abi.sym"
+            grep ' T Java_com_musaly_nativechat_LocalNative_generate$' "$abi.sym"
+            grep ' T Java_com_musaly_nativechat_LocalNative_cancel$' "$abi.sym"
+          done
+          python3 - <<'PY'
+          import glob,xml.etree.ElementTree as ET
+          tests=[ET.parse(p).getroot() for p in glob.glob('musaly-secretary/app/build/test-results/testDebugUnitTest/*.xml')]
+          assert tests
+          print("Passed tests",sum(int(t.get('tests'))-int(t.get('skipped')) for t in tests))
+          PY
+          mkdir output
+          cp "$apk" output/Musaly-Unified-0.7.3-debug.apk
+          cd output && sha256sum *.apk | tee SHA256SUMS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Musaly-Unified-0.7.3
+          path: output/
+          if-no-files-found: error
+          retention-days: 14
