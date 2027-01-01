@@ -69,6 +69,7 @@ final class ConversationPanelView extends LinearLayout {
     teamButton=button("فريق الوكلاء • اختياري",PALE,AMBER);
     teamButton.setOnClickListener(v->changeTeam());
     button("تنظيم ملفات الهاتف",MINT,TEAL).setOnClickListener(v->{if(!closed&&!running&&checking==null&&!picking)((MainActivity)host).openPhoneFiles();});
+    button("اختيار رقم من جهات الاتصال",MINT,TEAL).setOnClickListener(v->{if(!closed&&!running&&checking==null&&!picking&&!programming())((MainActivity)host).selectPhoneContact();});
     button("حسابات التخطيط الدقيقة",MINT,TEAL).setOnClickListener(v->{if(!closed&&!running&&checking==null&&!picking&&!programming())PlanningMathDialog.open(host);});
     modelStatus=text(this,"",16,AMBER,true);
     device=text(this,"",14,GRAY,false);
