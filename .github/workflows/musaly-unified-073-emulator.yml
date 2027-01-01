@@ -20,7 +20,7 @@ jobs:
         run: |
           set -euo pipefail
           for i in {1..40}; do
-            state=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/53177678007" --jq '.conclusion // .status')
+            state=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/53178515260" --jq '.conclusion // .status')
             case "$state" in
               success) exit 0 ;;
               in_progress|queued) sleep 10 ;;
@@ -31,7 +31,7 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: Musaly-Unified-0.7.3
-          run-id: 53177678007
+          run-id: 53178515260
           github-token: ${{ github.token }}
       - name: Boot disposable Android 13 and exercise the local APK
         run: |
