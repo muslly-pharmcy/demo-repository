@@ -135,7 +135,7 @@ final class ConversationPanelView extends LinearLayout {
     if(closed||running||checking!=null||picking||!(model instanceof PhoneModel))return;
     PhoneModel phone=(PhoneModel)model;
     new AlertDialog.Builder(host).setTitle("نوع العقل المحلي")
-      .setSingleChoiceItems(new String[]{"Qwen 0.6B • خفيف ومحدود","Qwen 4B • تجريبي، ليس معتمدًا لجودة الحوار"},phone.profile(),(d,i)->{
+      .setSingleChoiceItems(new String[]{"Qwen 0.6B • خفيف ومحدود","Qwen 4B • تجريبي، ليس معتمدًا لجودة الحوار","Qwen 1.7B • مقارنة تجريبية، ليس معتمدًا"},phone.profile(),(d,i)->{
         d.dismiss();if(phone.profile()==i)return;
         new AlertDialog.Builder(host).setTitle("تغيير النموذج؟")
           .setMessage("تبدأ محادثة جديدة. تبقى مهامك وذاكرتك المحلية التي حفظتها. لا يُنزّل التطبيق أي ملف تلقائيًا ولا يحذف النموذج السابق.")
