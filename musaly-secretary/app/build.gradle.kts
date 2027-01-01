@@ -15,11 +15,11 @@ android {
     compileSdk = 35
     ndkVersion = "29.0.14206865"
     defaultConfig {
-        applicationId = "com.musaly.secretary.offline"
+        applicationId = "com.musaly.secretary.voice"
         minSdk = 33
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.6.0-offline"
+        versionCode = 7
+        versionName = "0.7.0-omega"
         ndk { abiFilters += listOf("arm64-v8a","x86_64") }
         externalNativeBuild {
             cmake { arguments += listOf("-DLLAMA_SOURCE=$sourcePath","-DANDROID_STL=c++_shared","-DMUSALY_SMALL=ON") }
