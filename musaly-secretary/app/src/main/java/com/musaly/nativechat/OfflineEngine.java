@@ -20,15 +20,31 @@ import java.util.function.LongConsumer;
 
 /** One app-private model. All file and inference operations run off the UI thread. */
 public final class OfflineEngine {
-    static final ModelImportCore.Pin PIN = new ModelImportCore.Pin("qwen3-06b-q8",639446688L,
+    static final ModelImportCore.Pin LIGHT = new ModelImportCore.Pin("qwen3-06b-q8",639446688L,
         "9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031");
+    // Existing baseline pin remains available to old focused tests.
+    static final ModelImportCore.Pin PIN = LIGHT;
     private static final AtomicLong SEQUENCE = new AtomicLong();
     private static final Object LOCK = new Object();
     private final Context app;
     private volatile boolean ready;
+    private volatile int profile;
 
-    public OfflineEngine(Context context) { app = context.getApplicationContext(); }
+    public OfflineEngine(Context context) {
+        app = context.getApplicationContext();
+        int saved=app.getSharedPreferences("local-model-profile",Context.MODE_PRIVATE).getInt("selected",0);
+        profile=saved==1?1:0;
+    }
     public boolean ready() { return ready; }
+    public int profile() { return profile; }
+    private ModelImportCore.Pin pin() { return profile==1?ModelImportCore.FOUR:LIGHT; }
+    public String modelLabel(){return profile==1?"Qwen3-4B Q4_K_M • تجريبي، 2.5 GB":"Qwen3-0.6B Q8_0 • محدود، 639 MB";}
+    public String modelFilename(){return profile==1?"Qwen3-4B-Q4_K_M.gguf":"Qwen3-0.6B-Q8_0.gguf";}
+    public void selectProfile(int index){
+        if(index!=0&&index!=1)throw new IllegalArgumentException();
+        synchronized(LOCK){if(profile==index)return;ready=false;profile=index;
+            app.getSharedPreferences("local-model-profile",Context.MODE_PRIVATE).edit().putInt("selected",profile).apply();}
+    }
 
     private Path folder() throws IOException {
         Path dir = app.getFilesDir().toPath().toRealPath().resolve("verified-local-models");
@@ -39,10 +55,11 @@ public final class OfflineEngine {
     private boolean enoughMemory() {
         ActivityManager.MemoryInfo m = new ActivityManager.MemoryInfo();
         app.getSystemService(ActivityManager.class).getMemoryInfo(m);
-        return !m.lowMemory && m.availMem >= PIN.bytes + Math.max(m.threshold, 640L << 20);
+        long reserve=profile==1?(1536L << 20):(640L << 20);
+        return !m.lowMemory && m.availMem >= pin().bytes + Math.max(m.threshold,reserve);
     }
     private boolean verified(Path dir, BooleanSupplier stop) {
-        return VerifiedModelFile.verify(dir,PIN,stop)==VerifiedModelFile.Status.VERIFIED;
+        return VerifiedModelFile.verify(dir,pin(),stop)==VerifiedModelFile.Status.VERIFIED;
     }
     public String prepare(Uri file, CancellationSignal stop, LongConsumer progress) throws IOException {
         synchronized (LOCK) {
@@ -59,14 +76,14 @@ public final class OfflineEngine {
                 ParcelFileDescriptor fd=app.getContentResolver().openFileDescriptor(file,"r",stop);
                 if (fd==null) throw new IOException();
                 ModelImportCore.Status result=ModelImportCore.importModel(
-                    new ParcelFileDescriptor.AutoCloseInputStream(fd),dir,PIN,
+                    new ParcelFileDescriptor.AutoCloseInputStream(fd),dir,pin(),
                     ()->new StatFs(dir.toString()).getAvailableBytes(),stop::isCanceled,
-                    bytes->progress.accept(bytes*100/PIN.bytes),ModelImportCore.RESERVE);
+                    bytes->progress.accept(bytes*100/pin().bytes),ModelImportCore.RESERVE);
                 switch (result) {
                     case VERIFIED: break;
-                    case NO_SPACE: return "حرّر ١٫٢ غيغابايت على الأقل ثم أعد المحاولة.";
+                    case NO_SPACE: return profile==1?"يلزم نحو 3.1 GB مساحة حرة إضافية لنسخ النموذج التجريبي.":"حرّر ١٫٢ غيغابايت على الأقل ثم أعد المحاولة.";
                     case CANCELLED: return "أُلغي الاستيراد.";
-                    case INVALID: return "الملف مختلف أو ناقص. اختر Qwen3-0.6B-Q8_0.gguf الأصلي.";
+                    case INVALID: return "الملف مختلف أو ناقص. اختر "+modelFilename()+" الأصلي.";
                     default: return "تعذرت قراءة الملف أو تخزينه. حاول من التخزين الداخلي.";
                 }
             } else if (!verified(dir,stop::isCanceled)) {
@@ -93,7 +110,7 @@ public final class OfflineEngine {
             }
             if (stop.getAsBoolean()) return null;
             if (!enoughMemory()) { ready=false; return null; }
-            byte[] raw=LocalNative.generate(dir.resolve(PIN.filename()).toString()
+            byte[] raw=LocalNative.generate(dir.resolve(pin().filename()).toString()
                 .getBytes(StandardCharsets.UTF_8),roles,messages,ticket);
             if (raw==null) return null;
             try {
