@@ -10,13 +10,14 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include "model_policy.h"
 
 namespace {
 struct Failure : std::runtime_error { using std::runtime_error::runtime_error; };
 using Clock=std::chrono::steady_clock;
 #ifdef MUSALY_SMALL
 constexpr int CTX=4096, OUT=384, BATCH=128, MAX_BYTES=16384, MESSAGE_BYTES=9600;
-constexpr uint64_t MIN_PARAMS=500000000ULL, MAX_PARAMS=850000000ULL;
+
 #else
 constexpr int CTX=1024, OUT=256, BATCH=64, MAX_BYTES=8192, MESSAGE_BYTES=2048;
 constexpr uint64_t MIN_PARAMS=3500000000ULL, MAX_PARAMS=5000000000ULL;
@@ -88,6 +89,10 @@ Java_com_musaly_nativechat_LocalNative_generate(JNIEnv *e,jclass,jbyteArray priv
     if(n<1||n>9||e->GetArrayLength(messages)!=n+offset||n%2==0)
       throw Failure("INVALID_HISTORY");
     auto path=bytes(e,privatePath,4096);
+#ifdef MUSALY_SMALL
+    musaly::ModelBounds bounds{};
+    if(!musaly::selected_model(path,bounds)) throw Failure("UNSUPPORTED_MODEL_PIN");
+#endif
     std::vector<std::string> text; text.reserve(n);
     size_t total=0;
     for(int i=0;i<n;i++){
@@ -108,11 +113,18 @@ Java_com_musaly_nativechat_LocalNative_generate(JNIEnv *e,jclass,jbyteArray priv
     stop.check();
     if(!model) throw Failure("MODEL_LOAD_FAILED");
     char arch[32]={};
-    if(llama_model_meta_val_str(model.get(),"general.architecture",arch,sizeof(arch))<=0 ||
-        std::string(arch)!="qwen3" || llama_model_has_encoder(model.get()) ||
+    if(llama_model_meta_val_str(model.get(),"general.architecture",arch,sizeof(arch))<=0)
+      throw Failure("UNSUPPORTED_MODEL");
+#ifdef MUSALY_SMALL
+    if(!musaly::accepts(bounds,arch,llama_model_n_params(model.get()),
+                       llama_model_has_encoder(model.get()),llama_model_has_decoder(model.get())))
+      throw Failure("UNSUPPORTED_MODEL");
+#else
+    if(std::string(arch)!="qwen3" || llama_model_has_encoder(model.get()) ||
         !llama_model_has_decoder(model.get()) || llama_model_n_params(model.get())<MIN_PARAMS ||
         llama_model_n_params(model.get())>MAX_PARAMS)
       throw Failure("UNSUPPORTED_MODEL");
+#endif
     auto templ=llama_model_chat_template(model.get(),nullptr);
     if(!templ) throw Failure("TEMPLATE_REQUIRED");
 #ifdef MUSALY_SMALL
