@@ -24,10 +24,18 @@ def tap(labels,timeout=40,prefix=False):
     x,y,r,b=map(int,re.findall(r"\d+",find(labels,timeout,prefix).get("bounds")))
     assert r>x and b>y
     adb("shell","input","tap",str((x+r)//2),str((y+b)//2));time.sleep(.6)
-def picker_documents():
-    tap(["Show roots","Open navigation drawer"])
-    tap(["Internal storage","sdk_gphone64_x86_64","sdk_gphone_x86_64","Pixel 2","Pixel 7","emu64xa","sdk_gphone64_x86_64 (internal storage)"])
+def picker_documents(target):
+    # Android 13 can open directly at the internal storage root. Its root
+    # picker has no drawer in that state; the Documents row is visible.
+    ns=nodes()
+    labels={n.get("text","") for n in ns if n.get("enabled")=="true"}
+    if target in labels:
+        tap(target);return
+    if "Documents" not in labels:
+        tap(["Show roots","Open navigation drawer"])
+        tap(["Internal storage","sdk_gphone64_x86_64","sdk_gphone_x86_64"])
     tap("Documents")
+    tap(target)
 def content(path):return raw("exec-out","cat",path)
 def wait_copy(path,data):
     end=time.monotonic()+45
@@ -47,8 +55,7 @@ for name,data in FIXTURES.items():
 adb("shell","am","start","-W","-n",APP+"/com.musaly.secretary.MainActivity")
 tap("تنظيم ملفات الهاتف")
 tap("اختر المجلد")
-picker_documents()
-tap("MusalyFixture")
+picker_documents("MusalyFixture")
 tap(["USE THIS FOLDER","Use this folder"])
 tap(["ALLOW","Allow"])
 find("معاينة التنظيم • 4",60)
@@ -63,11 +70,11 @@ tap("تنظيم ملفات الهاتف");tap("اختر المجلد")
 # Picker may resume in prior selected folder or return to root.
 try:find(["USE THIS FOLDER","Use this folder"],5);find("script.py",5)
 except AssertionError:
-    picker_documents();tap("MusalyFixture")
+    picker_documents("MusalyFixture")
 tap(["USE THIS FOLDER","Use this folder"]);tap(["ALLOW","Allow"])
 find("معاينة التنظيم • 4",60)
 tap("برمجة • script.py",prefix=True);tap("اختيار مكان النسخة")
-picker_documents();tap("MusalyDestination")
+picker_documents("MusalyDestination")
 tap(["SAVE","Save"])
 wait_copy("/sdcard/Documents/MusalyDestination/Copy-script.py",FIXTURES["script.py"])
 for name,data in FIXTURES.items():assert content(ROOT+"/"+name)==data
