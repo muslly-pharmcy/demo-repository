@@ -613,9 +613,12 @@ public class MainActivity extends Activity {
   }
 
   private void options(Draft d) {
-    String[] choices = { "تعديل", "حذف", d.debt ? "متابعة التسجيل" : "الموعد والأولوية" };
+    String[] choices = d.debt || d.done
+        ? new String[]{ "تعديل", "حذف", d.debt ? "متابعة التسجيل" : "الموعد والأولوية" }
+        : new String[]{ "تعديل", "حذف", "الموعد والأولوية", "فتح مسودة في تقويم الهاتف" };
     new AlertDialog.Builder(this).setTitle(d.debt ? "مسودة دين" : "مهمة")
       .setItems(choices,(dialog,index) -> {
+        if (index == 3) { CalendarHandoff.open(this,d,()->drafts.contains(d)); return; }
         if (index == 2) { if (d.debt) followUp(d); else timing(d); return; }
         if (index == 1) {
           new AlertDialog.Builder(this).setTitle("حذف هذا العنصر؟")
