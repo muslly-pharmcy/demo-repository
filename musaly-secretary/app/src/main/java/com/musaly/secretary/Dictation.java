@@ -3,6 +3,7 @@ package com.musaly.secretary;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
@@ -26,7 +27,7 @@ final class Dictation implements RecognitionListener {
         target=destination;
         try {
             if (!SpeechRecognizer.isOnDeviceRecognitionAvailable(host)) { fail(UNAVAILABLE); return; }
-            if (host.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=0) {
+            if (host.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED) {
                 host.requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},42);
                 return;
             }
