@@ -18,9 +18,9 @@ final class FolderOrganizerCore {
         if(m.startsWith("audio/")||n.matches(".*\\.(mp3|wav|m4a|ogg|flac)$"))return "صوت";
         if(m.equals("application/pdf")||n.endsWith(".pdf"))return "PDF";
         if(n.matches(".*\\.(xlsx|xls|csv|ods)$")||m.contains("spreadsheet"))return "جداول";
+        if(n.matches(".*\\.(py|js|ts|java|kt|sql|c|cpp|html|css|json)$"))return "برمجة";
         if(n.matches(".*\\.(docx|doc|txt|odt|md|rtf)$")||m.startsWith("text/")||m.contains("wordprocessing"))return "مستندات";
         if(n.matches(".*\\.(zip|7z|rar|tar|gz)$"))return "أرشيف";
-        if(n.matches(".*\\.(py|js|ts|java|kt|sql|c|cpp|html|css|json)$"))return "برمجة";
         return "أخرى";
     }
     static boolean usableName(String n){
