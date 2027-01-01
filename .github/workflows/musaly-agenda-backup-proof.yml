@@ -1,0 +1,28 @@
+name: Musaly encrypted agenda backup core proof
+on:
+  push:
+    branches: [experiment/musaly-agenda-backup-073]
+    paths:
+      - 'musaly-secretary/app/src/main/java/com/musaly/secretary/AgendaArchive.java'
+      - 'omega-qa/AgendaArchiveProof.java'
+      - '.github/workflows/musaly-agenda-backup-proof.yml'
+permissions:
+  contents: read
+jobs:
+  core:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Compile actual core and run synthetic agenda proofs
+        run: |
+          set -euo pipefail
+          src=musaly-secretary/app/src/main/java/com/musaly/secretary
+          mkdir -p "$RUNNER_TEMP/musaly-backup-classes"
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/musaly-backup-classes" "$src/Agenda.java" "$src/Draft.java" "$src/AdenSchedule.java" "$src/AgendaArchive.java" omega-qa/AgendaArchiveProof.java
+          java -cp "$RUNNER_TEMP/musaly-backup-classes" com.musaly.secretary.AgendaArchiveProof
