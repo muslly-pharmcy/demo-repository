@@ -1,0 +1,76 @@
+name: Omega Voice 0.7.1 Android 13
+on:
+  push:
+    branches: [experiment/musaly-omega-v500]
+    paths: ['omega-qa/**', '.github/workflows/musaly-omega-test.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  phone:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify candidate run before downloading
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for i in {1..24}; do
+            state=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/53168549579" --jq '.conclusion // .status')
+            case "$state" in
+              success) exit 0 ;;
+              in_progress|queued) sleep 10 ;;
+              *) echo "$state"; exit 1 ;;
+            esac
+          done
+          exit 1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: Musaly-Voice-0.7.1
+          run-id: 53168549579
+          github-token: ${{ github.token }}
+      - name: Boot disposable Android 13 and exercise the local APK
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          apk=Musaly-Voice-0.7.1-debug.apk
+          sha256sum -c SHA256SUMS
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          test -c /dev/kvm
+          sdkmanager "emulator" "platform-tools" "system-images;android-33;google_apis;x86_64" </dev/null
+          # Restrict access to this job user on the disposable hosted runner.
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+            if ! command -v setfacl >/dev/null; then sudo apt-get install -y acl; fi
+            sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          fi
+          emulator -accel-check
+          export ANDROID_USER_HOME="$HOME/.android" ANDROID_EMULATOR_HOME="$HOME/.android" ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n musaly33 -p "$ANDROID_AVD_HOME/musaly33.avd" -k "system-images;android-33;google_apis;x86_64"
+          test -s "$ANDROID_AVD_HOME/musaly33.avd/config.ini"
+          printf 'avd.ini.encoding=UTF-8\npath=%s/musaly33.avd\ntarget=android-33\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/musaly33.ini"
+          emulator -list-avds | grep musaly33
+          adb start-server
+          emulator -avd musaly33 -port 5554 -cores 3 -memory 4608 -partition-size 5120 -no-window -no-audio -gpu swiftshader -no-snapshot -no-boot-anim > "$RUNNER_TEMP/emu.log" 2>&1 &
+          emupid=$!
+          trap 'adb -s emulator-5554 emu kill || true; tail -n 35 "$RUNNER_TEMP/emu.log"' EXIT
+          curl --fail --location --proto '=https' --retry 2 --max-time 240 --max-filesize 639446688 'https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q8_0.gguf' -o "$RUNNER_TEMP/model.gguf"
+          echo "9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031  $RUNNER_TEMP/model.gguf" | sha256sum -c -
+          for i in {1..70}; do
+            kill -0 "$emupid"
+            if [[ $(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d "\r") == 1 ]]; then break; fi
+            sleep 3
+          done
+          sleep 4
+          adb -s emulator-5554 shell input keyevent 82
+          adb -s emulator-5554 install "$apk"
+          adb -s emulator-5554 push "$RUNNER_TEMP/model.gguf" /sdcard/Download/Qwen3-0.6B-Q8_0.gguf
+          adb -s emulator-5554 shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/Qwen3-0.6B-Q8_0.gguf
+          python3 -u omega-qa/android.py
+          adb -s emulator-5554 shell dumpsys meminfo com.musaly.secretary.voice | grep -E 'TOTAL PSS|Native Heap'
+          adb -s emulator-5554 shell dumpsys battery | grep -E 'level:|temperature:'
+          adb -s emulator-5554 shell dumpsys thermalservice | head -n 12 || true
