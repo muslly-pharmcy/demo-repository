@@ -68,6 +68,7 @@ final class ConversationPanelView extends LinearLayout {
     purposeButton.setOnClickListener(v->changePurpose());
     teamButton=button("فريق الوكلاء • اختياري",PALE,AMBER);
     teamButton.setOnClickListener(v->changeTeam());
+    button("تنظيم ملفات الهاتف",MINT,TEAL).setOnClickListener(v->{if(!closed&&!running&&checking==null&&!picking)((MainActivity)host).openPhoneFiles();});
     modelStatus=text(this,"",16,AMBER,true);
     device=text(this,"",14,GRAY,false);
     text(this,"المحادثة مؤقتة داخل التطبيق؛ لا يحفظ التطبيق الرسائل في السجلات ولا يرسلها خارجه. الرد مسودة فقط. لا تكتب بيانات المرضى أو الأسرار.",15,GRAY,false);
