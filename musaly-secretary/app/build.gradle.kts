@@ -18,17 +18,18 @@ android {
         applicationId = "com.musaly.secretary.voice"
         minSdk = 33
         targetSdk = 35
-        versionCode = 10
-        versionName = "0.7.3-unified-beta"
+        versionCode = 11
+        versionName = "0.7.4-integration"
         ndk { abiFilters += listOf("arm64-v8a","x86_64") }
         externalNativeBuild {
             cmake { arguments += listOf("-DLLAMA_SOURCE=$sourcePath","-DANDROID_STL=c++_shared","-DMUSALY_SMALL=ON") }
         }
     }
     externalNativeBuild {
-        cmake { path = bridge.resolve("cpp/CMakeLists.txt"); version = "3.31.5" }
+        cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.31.5" }
     }
     sourceSets.getByName("main").java.srcDir(layout.buildDirectory.dir("generated/model-files"))
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
 }
 dependencies { testImplementation("junit:junit:4.13.2") }
+

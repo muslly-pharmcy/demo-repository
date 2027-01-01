@@ -1,0 +1,54 @@
+name: Secretary Arabic inference trials
+on:
+  push:
+    branches: [experiment/musaly-omega-integration-074]
+    paths:
+      - 'musaly-secretary/qa/unseen.tsv'
+      - 'musaly-secretary/app/src/main/java/com/musaly/secretary/PlanProtocol.java'
+      - 'musaly-secretary/app/src/main/cpp/**'
+      - 'musaly-secretary-native-generation-probe/**'
+      - '.github/workflows/musaly-integration-trials.yml'
+permissions:
+  contents: read
+jobs:
+  trial:
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [light, four]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: ggml-org/llama.cpp
+          ref: 2da0b02475e852c933bc6613ca86b9a2161440ee
+          persist-credentials: false
+          path: upstream-llama
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '17.0.21+2'
+      - name: Check pinned model and run actual native CPU generation
+        run: |
+          set -euo pipefail
+          if [[ "${{ matrix.profile }}" == light ]]; then
+            id=qwen3-06b-q8
+            sha=9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031
+            url=Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q8_0.gguf
+          else
+            id=qwen3-4b-q4-k-m
+            sha=7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5
+            url=Qwen3-4B-GGUF/resolve/a9a60d009fa7ff9606305047c2bf77ac25dbec49/Qwen3-4B-Q4_K_M.gguf
+          fi
+          model="$id-$sha.gguf"
+          curl --fail --retry 2 -sSL "https://huggingface.co/Qwen/$url" -o "$model"
+          echo "$sha  $model" | sha256sum -c -
+          cmake -S musaly-secretary/app/src/main/cpp -B cpu -DLLAMA_SOURCE="$PWD/upstream-llama" -DCMAKE_BUILD_TYPE=Release
+          cmake --build cpu --target musaly_local_dialogue -j 4
+          mkdir classes
+          javac -encoding UTF-8 -d classes musaly-secretary-native-generation-probe/app/src/main/java/com/musaly/nativechat/LocalNative.java musaly-secretary/app/src/main/java/com/musaly/secretary/PlanProtocol.java musaly-secretary/qa/Trial.java
+          java -Djava.library.path=cpu/bridge -cp classes com.musaly.secretary.Trial "$PWD/$model" musaly-secretary/qa/unseen.tsv
