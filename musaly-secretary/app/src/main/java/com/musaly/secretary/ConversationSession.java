@@ -16,6 +16,7 @@ final class ConversationSession {
     static final int MAX_REPLY_CHARS = 2400;
     static final int MAX_PAIRS = 4;
     static final int MAX_CONTEXT_CHARS = 3600;
+    enum Purpose { PERSONAL, PROGRAMMING }
     enum ModelState { UNAVAILABLE, NOT_LOADED, LOADING, READY }
     enum Role { SYSTEM, USER, ASSISTANT }
     enum Status { STARTED, BUSY, EMPTY, TOO_LONG, MODEL_UNAVAILABLE, MODEL_NOT_LOADED,
@@ -30,6 +31,13 @@ final class ConversationSession {
         + "لا تدّع إرسال أو حفظ أو دفع أو حجز أو اتصال أو تغيير سجلات. "
         + "لا تقدم تشخيصاً أو جرعات دوائية أو توجيهاً مالياً شخصياً، واطلب مختصاً عند الحاجة. "
         + "لا تطلب بيانات مرضى أو أسراراً أو سجلات ديون. أعط الجواب النهائي فقط دون تفكير داخلي.";
+
+    private static final String PROGRAMMING_SYSTEM = "أنت الذراع البرمجي لسكرتير المصلي المحلي. افهم الهدف واسأل عند نقص معلومة حاسمة. "
+        + "اشرح الحل بالعربية، واكتب أمثلة قصيرة باللغة التي يختارها المستخدم مثل Python أو SQL أو JavaScript أو Kotlin أو Java. "
+        + "فرّق بين الكود المقترح والكود المختبر، واذكر افتراضات التشغيل واختبارًا واضحًا. "
+        + "اقتصر على المساعدة البرمجية المشروعة والآمنة. لا تنفذ أوامر أو تتصل بخدمة أو تغير ملفات أو سجلات. "
+        + "لا تدّع تشغيل الكود، ولا تطلب أسرارًا أو بيانات مرضى، ولا تقدم أوامر تضر الأنظمة. "
+        + "أعط مسودة نهائية للمراجعة فقط.";
 
     static final class Message {
         final Role role;
@@ -90,6 +98,7 @@ final class ConversationSession {
     private Request active;
     private Turn latestDraft;
     private boolean historyOmitted;
+    private Purpose purpose=Purpose.PERSONAL;
     private ConfirmedPlanningContext.NumericFacts planningFacts;
     ConversationSession(LocalModel model) { this.model = model; }
 
@@ -98,11 +107,18 @@ final class ConversationSession {
         return Collections.unmodifiableList(new ArrayList<>(history));
     }
     synchronized boolean busy() { return active != null; }
+    synchronized Purpose purpose(){return purpose;}
+    synchronized boolean setPurpose(Purpose next){
+        if(next==null||active!=null||next==purpose)return false;
+        clear();
+        purpose=next;
+        return true;
+    }
     /** UI worker callback must check on main thread immediately before displaying. */
     synchronized boolean isCurrentDraft(Turn result) { return result != null && result == latestDraft; }
     /** Consent change or new snapshot invalidates previous chat (which may echo older facts). */
     synchronized boolean setPlanningFacts(ConfirmedPlanningContext.NumericFacts facts) {
-        if(planningFacts==facts)return false;
+        if(purpose==Purpose.PROGRAMMING||planningFacts==facts)return false;
         clear();
         planningFacts=facts;
         return true;
@@ -125,7 +141,8 @@ final class ConversationSession {
         if (state != ModelState.READY) return turn(Status.MODEL_UNAVAILABLE);
         if(planningFacts!=null&&!supportsPlanningFacts(model))return turn(Status.PLANNING_CONTEXT_UNAVAILABLE);
 
-        String system = SYSTEM+(planningFacts==null?"":"\n"+planningFacts.localContext());
+        String system = purpose==Purpose.PROGRAMMING?PROGRAMMING_SYSTEM:SYSTEM+(planningFacts==null?"":"\n"+planningFacts.localContext());
+        if(purpose==Purpose.PROGRAMMING)note="";
         if (note.length()>240 || !wellFormed(note)) return turn(Status.TOO_LONG);
         String input = note.isEmpty() ? user : "ملاحظة المستخدم: "+note+"\nالسؤال الحالي: "+user;
         int start = history.size(), chars = system.length() + input.length();
