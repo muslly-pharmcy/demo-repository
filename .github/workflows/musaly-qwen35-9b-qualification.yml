@@ -1,0 +1,43 @@
+name: Qwen3.5 9B compatibility qualification
+on:
+  push:
+    branches: [experiment/musaly-qwen35-9b-qualification]
+    paths: ['omega-qa/qwen35-probe/**','.github/workflows/musaly-qwen35-9b-qualification.yml']
+permissions:
+  contents: read
+jobs:
+  native-9b:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: ggml-org/llama.cpp
+          ref: 2da0b02475e852c933bc6613ca86b9a2161440ee
+          persist-credentials: false
+          path: upstream-llama
+      - name: Build exact pinned llm CPU compatibility probe
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          cmake -S omega-qa/qwen35-probe -B "$RUNNER_TEMP/qwen35-probe" -DCMAKE_BUILD_TYPE=Release -DLLAMA_SOURCE="$GITHUB_WORKSPACE/upstream-llama"
+          cmake --build "$RUNNER_TEMP/qwen35-probe" --parallel 3 --target qwen35_probe
+      - name: Check safety capacity and validate exact 9B GGUF before native load
+        run: |
+          set -euo pipefail
+          free_disk=$(df --output=avail -B1 "$RUNNER_TEMP" | tail -1 | tr -d ' ')
+          free_ram=$(awk '/MemAvailable:/ {printf "%.0f", $2*1024}' /proc/meminfo)
+          printf 'Available bytes disk=%s RAM=%s\n' "$free_disk" "$free_ram"
+          if [[ "$free_disk" -lt 13000000000 || "$free_ram" -lt 10000000000 ]]; then
+            echo "HOLD: insufficient safe capacity; model was not downloaded"; exit 1
+          fi
+          model="$RUNNER_TEMP/Qwen3.5-9B-Q4_K_M.gguf"
+          trap 'rm -f -- "$model"' EXIT
+          curl --fail --location --connect-timeout 20 --max-time 480 --max-filesize 5680522464 \
+            --output "$model" 'https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/99a1b2185534379e6e8b5ec869da25d3e7b3f73c/Qwen3.5-9B-Q4_K_M.gguf'
+          test "$(stat -c %s "$model")" -eq 5680522464
+          printf '%s  %s\n' '03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8' "$model" | sha256sum -c -
+          timeout 240 "$RUNNER_TEMP/qwen35-probe/qwen35_probe" "$model"
