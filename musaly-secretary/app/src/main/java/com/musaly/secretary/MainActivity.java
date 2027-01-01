@@ -86,6 +86,7 @@ public class MainActivity extends Activity {
   private ListView list;
   private LinearLayout home, tasks, schedule;
   private PlannerDashboardView planner;
+  private AgendaBackupController backup;
   private final Button[] tabs = new Button[4];
   private TextView response, status, caption, lastCommand, nextTime, totals;
   private EditText command;
@@ -242,6 +243,8 @@ public class MainActivity extends Activity {
     button(actions,"إضافة مهمة",TEAL,PAPER,0).setOnClickListener(v -> add(false));
     button(actions,"مسودة دين",0xffffefd6,0xff774308,8).setOnClickListener(v -> add(true));
     label(editor,"تجنّب بيانات المرضى والمعلومات المالية الحساسة.",13,GRAY,8);
+    backup=new AgendaBackupController(this,()->Agenda.encode(drafts),this::commitBackupMerge);
+    button(editor,"نسخ واستعادة المهام",TEAL,PAPER,8).setOnClickListener(v->backup.menu());
     count = label(tasks,"",16,INK,16);
     taskSearch = place(tasks,new EditText(this),8);
     taskSearch.setHint("بحث في قائمتك");
@@ -362,6 +365,7 @@ public class MainActivity extends Activity {
 
   @Override protected void onActivityResult(int request,int result,Intent intent) {
     super.onActivityResult(request,result,intent);
+    if(backup!=null&&backup.result(request,result,intent))return;
     if (request==ConversationPanelView.PICK && planner!=null) planner.modelResult(result,intent);
   }
 
@@ -460,7 +464,7 @@ public class MainActivity extends Activity {
   }
 
   @Override protected void onPause() { microphone.pause(); if (voice!=null) voice.stop(); if(planner!=null)planner.pauseChat(); super.onPause(); }
-  @Override protected void onDestroy() { microphone.cancel(); if(planner!=null)planner.closeChat(); voice.close(); super.onDestroy(); }
+  @Override protected void onDestroy() { if(backup!=null)backup.close(); microphone.cancel(); if(planner!=null)planner.closeChat(); voice.close(); super.onDestroy(); }
 
   private void requestNotifications() {
     if (Build.VERSION.SDK_INT >= 33) {
@@ -526,6 +530,16 @@ public class MainActivity extends Activity {
     entry.setText("");
     getSystemService(InputMethodManager.class).hideSoftInputFromWindow(entry.getWindowToken(),0);
     save();
+  }
+
+  private boolean commitBackupMerge(String expected,java.util.List<Draft> merged) {
+    if(!Agenda.encode(drafts).equals(expected))return false;
+    android.content.SharedPreferences store=getSharedPreferences(Agenda.STORE,MODE_PRIVATE);
+    if(!expected.equals(store.getString(Agenda.KEY,null)))return false;
+    if(!store.edit().putString(Agenda.KEY,Agenda.encode(merged)).commit()){
+      store.edit().putString(Agenda.KEY,expected).commit();return false;
+    }
+    drafts.clear();drafts.addAll(merged);render();return true;
   }
 
   private void persistAgenda() {
