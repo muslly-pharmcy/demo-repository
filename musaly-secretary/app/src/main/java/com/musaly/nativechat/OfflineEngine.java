@@ -102,19 +102,21 @@ public final class OfflineEngine {
     public String answer(byte[][] roles, byte[][] messages, long ticket, BooleanSupplier stop)
             throws IOException {
         synchronized (LOCK) {
-            if (!ready || stop.getAsBoolean()) return null;
+            if (stop.getAsBoolean()) return null;
+            if (!ready) throw new IllegalStateException("MODEL_NOT_READY");
             Path dir=folder();
             if (!verified(dir,stop)) {
-                if (!stop.getAsBoolean()) ready=false;
-                return null;
+                if (stop.getAsBoolean()) return null;
+                ready=false;throw new IllegalStateException("MODEL_REVERIFY_FAILED");
             }
             if (stop.getAsBoolean()) return null;
-            if (!enoughMemory()) { ready=false; return null; }
+            if (!enoughMemory()) { ready=false; throw new IllegalStateException("MEMORY_ADMISSION_FAILED"); }
             byte[] raw=LocalNative.generate(dir.resolve(pin().filename()).toString()
                 .getBytes(StandardCharsets.UTF_8),roles,messages,ticket);
-            if (raw==null) return null;
+            if (raw==null) throw new IllegalStateException("NATIVE_NO_RESULT");
             try {
-                if (stop.getAsBoolean() || raw.length>16384) return null;
+                if (stop.getAsBoolean()) return null;
+                if(raw.length>16384)throw new IllegalStateException("OUTPUT_LIMIT");
                 return StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(raw)).toString();
             } finally { Arrays.fill(raw,(byte)0); }
         }
