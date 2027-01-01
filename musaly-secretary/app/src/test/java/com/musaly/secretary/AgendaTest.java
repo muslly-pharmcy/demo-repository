@@ -6,6 +6,13 @@ import java.time.*;
 import java.util.*;
 
 public class AgendaTest {
+    @Test public void androidXmlIndentationIsNotAnAgendaRow() {
+        String data=Agenda.encode(Agenda.read(null,"مهمة: legacy\nمسودة دين: synthetic"));
+        assertFalse(data.endsWith("\n"));
+        assertEquals(data,Agenda.encode(Agenda.read(data+"\n    ","")));
+        assertTrue(Agenda.read("    ","").isEmpty());
+    }
+
     @Test public void migration() {
         List<Draft> rows=Agenda.read(null,"مسودة دين: x\tس\nمنجزة: غداً\nمهمة: x\n");
         assertNull(rows.get(1).completed);

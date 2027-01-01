@@ -60,11 +60,11 @@ jobs:
           print("Passed tests",sum(int(t.get('tests'))-int(t.get('skipped')) for t in tests))
           PY
           mkdir output
-          cp "$apk" output/Musaly-Voice-0.7.1-debug.apk
+          cp "$apk" output/Musaly-Voice-0.7.2-debug.apk
           cd output && sha256sum *.apk | tee SHA256SUMS
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: Musaly-Voice-0.7.1
+          name: Musaly-Voice-0.7.2
           path: output/
           if-no-files-found: error
           retention-days: 14

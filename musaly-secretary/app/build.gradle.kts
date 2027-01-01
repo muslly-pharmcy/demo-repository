@@ -18,8 +18,8 @@ android {
         applicationId = "com.musaly.secretary.voice"
         minSdk = 33
         targetSdk = 35
-        versionCode = 8
-        versionName = "0.7.1-omega"
+        versionCode = 9
+        versionName = "0.7.2-omega"
         ndk { abiFilters += listOf("arm64-v8a","x86_64") }
         externalNativeBuild {
             cmake { arguments += listOf("-DLLAMA_SOURCE=$sourcePath","-DANDROID_STL=c++_shared","-DMUSALY_SMALL=ON") }

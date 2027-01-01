@@ -20,10 +20,11 @@ final class Agenda {
     static String encode(List<Draft> rows) {
         StringBuilder out = new StringBuilder();
         for (Draft d : rows) {
+            if (out.length()!=0) out.append('\n');
             out.append(d.id).append('\t').append(d.recorded).append('\t').append(d.urgent)
                 .append('\t').append(d.due == null ? "" : d.due)
                 .append('\t').append(d.completed == null ? "" : d.completed)
-                .append('\t').append(d.duration).append('\t').append(d.line()).append('\n');
+                .append('\t').append(d.duration).append('\t').append(d.line());
         }
         return out.toString();
     }
@@ -31,7 +32,8 @@ final class Agenda {
     static List<Draft> read(String saved, String legacy) {
         List<Draft> rows = new ArrayList<>();
         for (String row : (saved == null ? legacy : saved).split("\n")) {
-            if (row.isEmpty()) continue;
+            // Android may indent the closing XML tag after a trailing newline.
+            if (row.trim().isEmpty()) continue;
             if (saved == null) { rows.add(Draft.fromLine(row)); continue; }
             String[] f = row.split("\t",7);
             Draft d = Draft.fromLine(f[6]);
