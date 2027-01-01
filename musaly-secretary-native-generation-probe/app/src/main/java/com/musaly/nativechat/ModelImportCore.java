@@ -26,6 +26,9 @@ final class ModelImportCore {
     }
     static final Pin FOUR = new Pin("qwen3-4b-q4-k-m",2497280256L,
             "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5");
+    // Optional evaluation candidate; exact GGML-maintainer artifact, not quality approved.
+    static final Pin MID = new Pin("qwen3-17b-q4-k-m",1282439264L,
+            "d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5");
     static final Pin EIGHT = new Pin("qwen3-8b-q4-k-m",5027783488L,
             "d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785");
     interface Stop { boolean stopped(); }
