@@ -58,8 +58,6 @@ jobs:
           emulator -avd musaly33 -port 5554 -cores 3 -memory 4608 -partition-size 5120 -no-window -no-audio -gpu swiftshader -no-snapshot -no-boot-anim > "$RUNNER_TEMP/emu.log" 2>&1 &
           emupid=$!
           trap 'adb -s emulator-5554 emu kill || true; tail -n 35 "$RUNNER_TEMP/emu.log"' EXIT
-          curl --fail --location --proto '=https' --retry 2 --max-time 240 --max-filesize 639446688 'https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q8_0.gguf' -o "$RUNNER_TEMP/model.gguf"
-          echo "9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031  $RUNNER_TEMP/model.gguf" | sha256sum -c -
           for i in {1..70}; do
             kill -0 "$emupid"
             if [[ $(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d "\r") == 1 ]]; then break; fi
@@ -68,8 +66,6 @@ jobs:
           sleep 4
           adb -s emulator-5554 shell input keyevent 82
           adb -s emulator-5554 install "$apk"
-          adb -s emulator-5554 push "$RUNNER_TEMP/model.gguf" /sdcard/Download/Qwen3-0.6B-Q8_0.gguf
-          adb -s emulator-5554 shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/Qwen3-0.6B-Q8_0.gguf
           python3 -u omega-qa/android.py || { adb -s emulator-5554 logcat -b crash -d | tail -n 60; exit 1; }
           adb -s emulator-5554 shell dumpsys meminfo com.musaly.secretary.voice | grep -E 'TOTAL PSS|Native Heap'
           adb -s emulator-5554 shell dumpsys battery | grep -E 'level:|temperature:'

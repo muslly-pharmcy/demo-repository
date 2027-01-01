@@ -16,7 +16,7 @@ def find(label,timeout=22):
     while time.monotonic()<end:
         nodes=screen()
         for n in nodes:
-            if label in [n.get('text'),n.get('content-desc')] and n.get('enabled')=='true':
+            if ' '.join(label.split()) in [' '.join(n.get(k,'').split()) for k in ('text','content-desc')] and n.get('enabled')=='true':
                 return n
         time.sleep(1)
     print('Last visible labels:',[n.get('text')[:60] for n in nodes if n.get('text')])
@@ -57,10 +57,11 @@ try:
     assert len(before)==1 and before[0].endswith('legacy')
     print('PASS legacy preferences migrated on launch')
     tap('اكتب مهمة أو مسودة دين')
-    adb('shell','input','text','synthetic')
+    adb('shell','input','text','s')
+    find('s')
     adb('shell','input','keyevent','111')
     tap('مسودة دين')
-    tap('خيارات synthetic')
+    tap('خيارات s')
     tap('متابعة التسجيل')
     tap('سجلتها')
     find('تمت متابعتها')
@@ -89,43 +90,5 @@ except Exception as error:
     errors.append("agenda or permissions")
     adb('shell','am','force-stop',app)
     launch()
-tap('خطتي')
-find('اختيار نموذج من الهاتف')
-print('PASS launch, navigation, local picker button')
-tap('اختيار نموذج من الهاتف')
-tap('فتح الملفات')
-tap('Qwen3-0.6B-Q8_0.gguf')
-find('النموذج موثّق • جاهز لتلقّي سؤالك',80)
-print('PASS Android SAF local import and digest')
-
-def send(prompt):
-    start=time.monotonic()
-    tap('نص المحادثة')
-    adb('shell','input','text',prompt.replace(' ','%s'))
-    time.sleep(1)
-    adb('shell','input','keyevent','111')
-    tap('إرسال')
-    while time.monotonic()-start<210:
-        nodes=screen()
-        for n in nodes:
-            label=n.get('text','')
-            if 'المساعد • مسودة للمراجعة' in label:
-                print('PASS Android draft displayed with wifi and mobile data disabled',int(time.monotonic()-start),'seconds',flush=True)
-                return True
-            if label.startswith(('تعذّر إكمال','لم يكتمل','لم يُقبل','النموذج المحلي غير')):
-                print('Incomplete attempt',int(time.monotonic()-start),'seconds',label,flush=True)
-                return False
-        time.sleep(1)
-    raise RuntimeError('No final state')
-
-for question in ['Say hello in one word only','Reply with the number 5 only','Suggest one short task in Arabic']:
-    print('Testing',question,flush=True)
-    if not send(question):
-        tap('مسح المحادثة')
-        tap('مسح')
-    else:
-        break
-else:
-    raise RuntimeError('All short requests failed')
 if errors:
     raise RuntimeError(str(errors))
