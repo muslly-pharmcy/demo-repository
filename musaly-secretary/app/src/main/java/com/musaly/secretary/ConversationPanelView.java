@@ -32,7 +32,7 @@ final class ConversationPanelView extends LinearLayout {
   private ConfirmedPlanningContext.NumericFacts optedFacts;
   private boolean running,stopping,closed;
   static final int PICK=6841;
-  private Button choose,abortImport,read,memory,modelSelector,purposeButton;
+  private Button choose,abortImport,read,memory,modelSelector,purposeButton,teamButton;
   private long startedAt;
   private static final String NOTE="assistantNoteV1";
   private String note() { return host.getPreferences(0).getString(NOTE,""); }
@@ -66,6 +66,8 @@ final class ConversationPanelView extends LinearLayout {
     text(this,"سكرتير المصلي • المحادثة والمهام",21,NAVY,true);
     purposeButton=button("الوكيل الشخصي • تبديل إلى المساعدة البرمجية",MINT,TEAL);
     purposeButton.setOnClickListener(v->changePurpose());
+    teamButton=button("فريق الوكلاء • اختياري",PALE,AMBER);
+    teamButton.setOnClickListener(v->changeTeam());
     modelStatus=text(this,"",16,AMBER,true);
     device=text(this,"",14,GRAY,false);
     text(this,"المحادثة مؤقتة داخل التطبيق؛ لا يحفظ التطبيق الرسائل في السجلات ولا يرسلها خارجه. الرد مسودة فقط. لا تكتب بيانات المرضى أو الأسرار.",15,GRAY,false);
@@ -101,6 +103,18 @@ final class ConversationPanelView extends LinearLayout {
     composer.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int x){}public void onTextChanged(CharSequence s,int a,int b,int c){refreshStatus();}public void afterTextChanged(Editable e){}});
     advisoryFacts.setOnCheckedChangeListener((b,on)->selectAdvisoryFacts(on));
     updatePlanningScope();renderHistory();refreshStatus();
+  }
+  private boolean team(){return session.teamMode()==ConversationSession.TeamMode.SPECIALIST_AND_REVIEWER;}
+  private void changeTeam(){
+    if(closed||running||checking!=null||picking||session.busy())return;
+    final ConversationSession.TeamMode next=team()?ConversationSession.TeamMode.SINGLE:ConversationSession.TeamMode.SPECIALIST_AND_REVIEWER;
+    new AlertDialog.Builder(host).setTitle(next==ConversationSession.TeamMode.SINGLE?"العودة لوكيل واحد":"تفعيل فريق الوكلاء")
+      .setMessage("يقترح المختص مسودة، ثم يراجعها دور ثانٍ بالتتابع باستخدام النموذج المحلي نفسه. قد يتضاعف وقت الرد، وهذه ليست مراجعة مستقلة أو ضمانًا للصحة. لا تنفذ المسودة أي إجراء. يبدأ سياق جديد دون تغيير المهام المحفوظة.")
+      .setNegativeButton("رجوع",null).setPositiveButton("تبديل",(d,i)->{
+        if(closed||running||checking!=null||picking||session.busy())return;
+        clearChat();optedFacts=null;advisoryFacts.setChecked(false);
+        if(session.setTeamMode(next)){renderHistory();status.setText(team()?"تم تفعيل المختص والمراجع المحليين.":"الوكيل المحلي الواحد.");refreshStatus();}
+      }).show();
   }
   private boolean programming(){return session.purpose()==ConversationSession.Purpose.PROGRAMMING;}
   private void changePurpose(){
@@ -203,6 +217,8 @@ final class ConversationPanelView extends LinearLayout {
     device.setText(label+(ready?" • ردود تجريبية للمراجعة فقط.":" • إذا سبق استيراده فاختر فحص النموذج المحفوظ."));
     modelSelector.setEnabled(!running&&checking==null&&!picking);
     purposeButton.setEnabled(!running&&checking==null&&!picking&&!session.busy());
+    teamButton.setEnabled(!running&&checking==null&&!picking&&!session.busy());
+    teamButton.setText(team()?"فريق الوكلاء • مختص ومراجع محلي":"فريق الوكلاء • اختياري");
     purposeButton.setText(programming()?"الذراع البرمجي • مسودات فقط • العودة للوكيل الشخصي":"الوكيل الشخصي • تبديل إلى المساعدة البرمجية");
     composer.setHint(programming()?"اكتب هدفك أو سؤالك البرمجي (حتى ١٢٠٠ حرف)":"اكتب ما تريد ترتيبه… (حتى ١٢٠٠ حرف)");
     choose.setEnabled(!running&&checking==null);
@@ -259,7 +275,7 @@ final class ConversationPanelView extends LinearLayout {
     postDelayed(()->{
       if (!closed && running && token==epoch) status.setText("ما زال النموذج يعمل محليًا. يمكنك إيقاف الرد.");
     },20000);
-    status.setText(started.earlierContextOmitted?"جارٍ إعداد الرد. تم اختصار السياق؛ أعد ذكر القيد المهم إذا لزم.":"جارٍ إعداد الرد المحلي…");refreshStatus();
+    status.setText(team()?"جاري إعداد مسودة المختص ثم مراجعتها بالتتابع…":started.earlierContextOmitted?"جارٍ إعداد الرد. تم اختصار السياق؛ أعد ذكر القيد المهم إذا لزم.":"جارٍ إعداد الرد المحلي…");refreshStatus();
     try{worker.execute(()->{
       ConversationSession.Turn result=null;
       try{result=session.run(started);}catch(RuntimeException|LinkageError error){/* generic failure only */}
@@ -270,7 +286,7 @@ final class ConversationPanelView extends LinearLayout {
     if(closed)return;running=false;stopping=false;
     if(token!=epoch){status.setText("انتهى الطلب الملغى؛ لم يُعرض رد قديم.");refreshStatus();return;}
     if(result!=null&&result.status==ConversationSession.Status.DRAFT&&session.isCurrentDraft(result)){
-      reviewedDraft=result;renderHistory();status.setText(result.earlierContextOmitted?"مسودة للمراجعة. اختُصر السياق السابق؛ تحقق من القيود المهمة.":"مسودة محادثة محلية للمراجعة.");
+      reviewedDraft=result;renderHistory();status.setText(result.twoRoleDraft?"مسودة أعدها المختص ثم راجعها النموذج نفسه؛ تحقق بشريًا.":result.earlierContextOmitted?"مسودة للمراجعة. اختُصر السياق السابق؛ تحقق من القيود المهمة.":"مسودة محادثة محلية للمراجعة.");
       status.append(" • "+((android.os.SystemClock.elapsedRealtime()-startedAt)/1000)+" ثانية");
     }else{reviewedDraft=null;composer.setText(user);status.setText(result==null?"تعذّر الرد.":explain(result.status));}
     refreshStatus();
