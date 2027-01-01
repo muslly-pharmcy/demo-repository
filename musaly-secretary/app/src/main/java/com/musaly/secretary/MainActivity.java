@@ -87,6 +87,7 @@ public class MainActivity extends Activity {
   private LinearLayout home, tasks, schedule;
   private PlannerDashboardView planner;
   private AgendaBackupController backup;
+  private PhoneFolderOrganizer phoneFiles;
   private final Button[] tabs = new Button[4];
   private TextView response, status, caption, lastCommand, nextTime, totals;
   private EditText command;
@@ -181,6 +182,8 @@ public class MainActivity extends Activity {
     status.setVisibility(View.GONE);
 
     LinearLayout quick = place(home,box(true,0,0),10);
+    phoneFiles=new PhoneFolderOrganizer(this);
+    button(quick,"تنظيم ملفات الهاتف",MINT,TEAL,0).setOnClickListener(v->openPhoneFiles());
     button(quick,"ملخّص يومي",MINT,TEAL,0).setOnClickListener(v -> runCommand("ملخص اليوم"));
     button(quick,"اقرأ مهامي",0xffffedce,0xff764004,7).setOnClickListener(v -> runCommand("اقرأ مهامي"));
     LinearLayout input = place(home,box(true,PAPER,7),10);
@@ -363,9 +366,11 @@ public class MainActivity extends Activity {
       .setNegativeButton("إلغاء",null).setPositiveButton("اقرأ",(d,i)->voice.speak(message)).show();
   }
 
+  void openPhoneFiles(){if(phoneFiles!=null)phoneFiles.menu();}
   @Override protected void onActivityResult(int request,int result,Intent intent) {
     super.onActivityResult(request,result,intent);
     if(backup!=null&&backup.result(request,result,intent))return;
+    if(phoneFiles!=null&&phoneFiles.result(request,result,intent))return;
     if (request==ConversationPanelView.PICK && planner!=null) planner.modelResult(result,intent);
   }
 
@@ -464,7 +469,7 @@ public class MainActivity extends Activity {
   }
 
   @Override protected void onPause() { microphone.pause(); if (voice!=null) voice.stop(); if(planner!=null)planner.pauseChat(); super.onPause(); }
-  @Override protected void onDestroy() { if(backup!=null)backup.close(); microphone.cancel(); if(planner!=null)planner.closeChat(); voice.close(); super.onDestroy(); }
+  @Override protected void onDestroy() { if(backup!=null)backup.close(); if(phoneFiles!=null)phoneFiles.close(); microphone.cancel(); if(planner!=null)planner.closeChat(); voice.close(); super.onDestroy(); }
 
   private void requestNotifications() {
     if (Build.VERSION.SDK_INT >= 33) {
