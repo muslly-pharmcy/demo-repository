@@ -11,6 +11,12 @@ final class UnifiedRequestRouter {
             this.kind=kind; this.local=local; this.message=message;
         }
     }
+    static Decision routeProgramming(String raw){
+        if(raw==null||raw.trim().isEmpty())return new Decision(Kind.INVALID,null,"اكتب سؤالًا برمجيًا أولًا.");
+        if(raw.length()>1200)return new Decision(Kind.INVALID,null,"اختصر السؤال إلى ١٢٠٠ حرف.");
+        // Code can contain words resembling local commands; never parse them as actions here.
+        return new Decision(Kind.CHAT,null,null);
+    }
     static Decision route(String raw) {
         if(raw==null||raw.trim().isEmpty())return new Decision(Kind.INVALID,null,"اكتب أو أمْلِ طلبًا أولًا.");
         if(raw.length()>1200)return new Decision(Kind.INVALID,null,"الرسالة أطول من ١٢٠٠ حرف.");
