@@ -86,12 +86,16 @@ public final class ReminderReceiver extends BroadcastReceiver {
         PendingIntent open = PendingIntent.getActivity(context, 0,
                 new Intent(context, MainActivity.class)
                         .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP), FLAGS);
+        SharedPreferences local = context.getSharedPreferences(Agenda.STORE,Context.MODE_PRIVATE);
+        String summary = Agenda.digest(Agenda.read(local.getString(Agenda.KEY,null),
+                ""),id,now);
         Notification notification = new Notification.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.reminder)
                 .setContentTitle("سكرتير المصلي • " + AdenSchedule.TIMES.get(id))
-                .setContentText("حان وقت مراجعة مهامك ومسوداتك.")
+                .setContentText(summary).setStyle(new Notification.BigTextStyle().bigText(summary))
+                .setOnlyAlertOnce(true)
                 .setContentIntent(open).setAutoCancel(true)
-                .setVisibility(Notification.VISIBILITY_PRIVATE).build();
+                .setVisibility(Notification.VISIBILITY_SECRET).build();
         try {
             context.getSystemService(NotificationManager.class).notify(100 + id, notification);
             sent.edit().putLong(key, scheduled.toEpochMilli()).apply();

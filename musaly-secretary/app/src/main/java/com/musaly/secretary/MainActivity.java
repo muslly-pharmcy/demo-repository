@@ -1,7 +1,7 @@
 package com.musaly.secretary;
 
 import android.app.Activity;
-import android.speech.RecognizerIntent;
+
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
@@ -92,9 +92,9 @@ public class MainActivity extends Activity {
   private Button sound;
   private VoiceOrb orb;
   private ArabicVoice voice;
-  private boolean playing, audible, awaitingRecognizer;
+  private boolean playing, audible;
   private int page;
-  private static final int LISTEN = 41;
+  private Dictation microphone;
 
   private TextView centered(LinearLayout parent, String text, int size, int color, int gap) {
     TextView label = label(parent,text,size,color,gap);
@@ -106,7 +106,7 @@ public class MainActivity extends Activity {
     super.onCreate(state);
     audible = getPreferences(MODE_PRIVATE).getBoolean("speakConsentV1",false)
         && getPreferences(MODE_PRIVATE).getBoolean("speak",false);
-    awaitingRecognizer = state != null && state.getBoolean("awaitingRecognizer",false);
+    microphone = new Dictation(this);
     LinearLayout root = box(false,0,0);
     root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
     root.setBackgroundColor(0xfff2f7f7);
@@ -133,7 +133,7 @@ public class MainActivity extends Activity {
         updateSound();
       } else {
         new AlertDialog.Builder(this).setTitle("تفعيل الرد الصوتي")
-          .setMessage("يستخدم الرد خدمة تحويل النص إلى كلام المثبّتة في هاتفك. قد تعالج الخدمة النص عبر الإنترنت. تجنّب بيانات المرضى والمعلومات المالية الحساسة. يمكنك إيقاف الصوت في أي وقت.")
+          .setMessage("يستخدم الرد خدمة تحويل النص إلى كلام المثبّتة في هاتفك. يختار التطبيق صوتًا لا يتطلب الشبكة بحسب الخدمة. تجنّب بيانات المرضى والمعلومات المالية الحساسة. يمكنك إيقاف الصوت في أي وقت.")
           .setNegativeButton("إلغاء",null).setPositiveButton("تفعيل",(d,i) -> {
             audible = true;
             getPreferences(MODE_PRIVATE).edit().putBoolean("speakConsentV1",true).putBoolean("speak",true).apply();
@@ -269,8 +269,12 @@ public class MainActivity extends Activity {
     planner=place(header,new PlannerDashboardView(this),0);
     list.addHeaderView(header,null,false);
 
-    String data = getPreferences(MODE_PRIVATE).getString("drafts","");
-    for (String line : data.split("\n")) if (!line.isEmpty()) drafts.add(Draft.fromLine(line));
+    android.content.SharedPreferences store = getSharedPreferences(Agenda.STORE,MODE_PRIVATE);
+    drafts.addAll(Agenda.read(store.getString(Agenda.KEY,null),getPreferences(MODE_PRIVATE).getString("drafts","")));
+    if (!store.contains(Agenda.KEY)) {
+      if (store.edit().putString(Agenda.KEY,Agenda.encode(drafts)).commit())
+        getPreferences(MODE_PRIVATE).edit().remove("drafts").apply();
+    }
     adapter = new DraftAdapter();
     list.setAdapter(adapter);
     voice = new ArabicVoice(this,(active,error) -> {
@@ -292,7 +296,7 @@ public class MainActivity extends Activity {
 
   @Override protected void onSaveInstanceState(Bundle state) {
     state.putInt("tab",page);
-    state.putBoolean("awaitingRecognizer",awaitingRecognizer);
+
     state.putString("taskSearch",taskSearch.getText().toString());
     state.putInt("taskFilter",taskFilter.getSelectedItemPosition());
     state.putString("command",command.getText().toString());
@@ -332,7 +336,7 @@ public class MainActivity extends Activity {
 
   private void help() {
     new AlertDialog.Builder(this).setTitle("الأوامر الصوتية والكتابية")
-        .setMessage("• أضف مهمة مراجعة الطلبات\n• مسودة دين للمراجعة\n• إيش باقي عليّ؟\n• اقرأ مهامي\n• متى التذكير القادم؟\n\nيعتمد الصوت على خدمات هاتفك. قد تعالج هذه الخدمات الكلام والنص عبر الإنترنت. تجنّب ذكر بيانات حساسة.\n\nلضبط النطق اختر صوتًا عربيًا من إعدادات تحويل النص إلى كلام.")
+        .setMessage("• أضف مهمة مراجعة الطلبات\n• مسودة دين للمراجعة\n• إيش باقي عليّ؟\n• اقرأ مهامي\n• متى التذكير القادم؟\n\nيعتمد الصوت على خدمات هاتفك. يتطلب الإملاء تعرّفًا على الجهاز والنطق صوتًا عربيًا مثبّتًا. تجنّب ذكر بيانات حساسة.\n\nلضبط النطق اختر صوتًا عربيًا من إعدادات تحويل النص إلى كلام.")
         .setPositiveButton("تم",null).setNeutralButton("ضبط النطق",(d,i) -> {
           try { startActivity(new Intent("com.android.settings.TTS_SETTINGS")); }
           catch (ActivityNotFoundException | SecurityException missing) { issue("ابحث في إعدادات الهاتف عن تحويل النص إلى كلام."); }
@@ -341,47 +345,24 @@ public class MainActivity extends Activity {
 
   private void listen() {
     if (playing) { voice.stop(); return; }
-    if (awaitingRecognizer) return;
-    if (!getPreferences(MODE_PRIVATE).getBoolean("voiceNotice",false)) {
-      new AlertDialog.Builder(this).setTitle("التحدث إلى المصلي")
-        .setMessage("يفتح الميكروفون خدمة التعرّف على الكلام في هاتفك. قد تستخدم خدمات الصوت الإنترنت لمعالجة كلامك أو قراءة الرد. تجنّب بيانات المرضى والمعلومات المالية الحساسة.")
-        .setNegativeButton("إلغاء",null).setPositiveButton("تحدّث",(d,i) -> {
-          getPreferences(MODE_PRIVATE).edit().putBoolean("voiceNotice",true).apply();
-          openRecognizer();
-        }).show();
-    } else openRecognizer();
+    dictate(this::runCommand);
   }
 
-  private void openRecognizer() {
+  void dictate(java.util.function.Consumer<String> target) {
     voice.stop();
-    status.setVisibility(View.GONE);
-    Intent speech = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-        .putExtra(RecognizerIntent.EXTRA_LANGUAGE,"ar-SA")
-        .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,1)
-        .putExtra(RecognizerIntent.EXTRA_PROMPT,"قل أمرك بالعربية");
-    try {
-      awaitingRecognizer = true;
-      startActivityForResult(speech,LISTEN);
-    }
-    catch (ActivityNotFoundException | SecurityException missing) {
-      awaitingRecognizer = false;
-      issue("خدمة التعرّف على الكلام غير متاحة. فعّلها في هاتفك أو استخدم ميكروفون لوحة المفاتيح في حقل الأمر.");
-    }
+    microphone.start(target);
+  }
+
+  void readOrStop(String message) {
+    if (playing) { voice.stop(); return; }
+    new AlertDialog.Builder(this).setTitle("قراءة الرد بصوت مسموع؟")
+      .setMessage("تأكد من خصوصية المكان. سيُرسل النص إلى صوت عربي مثبّت على الهاتف.")
+      .setNegativeButton("إلغاء",null).setPositiveButton("اقرأ",(d,i)->voice.speak(message)).show();
   }
 
   @Override protected void onActivityResult(int request,int result,Intent intent) {
     super.onActivityResult(request,result,intent);
-    if (request==ConversationPanelView.PICK && planner!=null) { planner.modelResult(result,intent); return; }
-    if (request != LISTEN || !awaitingRecognizer) return;
-    awaitingRecognizer = false;
-    ArrayList<String> phrases = result==RESULT_OK && intent!=null
-        ? intent.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS) : null;
-    if (phrases==null || phrases.isEmpty() || phrases.get(0)==null || phrases.get(0).trim().isEmpty()) {
-      issue("لم يصل أمر صوتي. اضغط الميكروفون للمحاولة من جديد.");
-      return;
-    }
-    runCommand(phrases.get(0));
+    if (request==ConversationPanelView.PICK && planner!=null) planner.modelResult(result,intent);
   }
 
   private void hideKeyboard() {
@@ -411,8 +392,12 @@ public class MainActivity extends Activity {
     lastCommand.setVisibility(View.VISIBLE);
     Assistant a = Assistant.parse(text);
     switch(a.action) {
-      case SUMMARY: answer(Assistant.summary(drafts,false)); break;
-      case READ: answer(Assistant.summary(drafts,true)); break;
+      case SUMMARY: response.setText(Assistant.summary(drafts,false)); status.setVisibility(View.GONE); break;
+      case READ:
+        String items=Assistant.summary(drafts,true);
+        response.setText(items); status.setVisibility(View.GONE);
+        if (audible) readOrStop(items);
+        break;
       case NEXT: answer(reminderText()); break;
       case HELP: answer("أقدر ألخّص مهامك وأقرأها وأعرض موعد التذكير. لإضافة مهمة قل أضف مهمة ثم اذكر التفاصيل."); break;
       case TASK: case DEBT:
@@ -460,8 +445,8 @@ public class MainActivity extends Activity {
         + (ReminderReceiver.exact(this) ? "." : " وقد يتأخر.");
   }
 
-  @Override protected void onPause() { if (voice!=null) voice.stop(); if(planner!=null)planner.pauseChat(); super.onPause(); }
-  @Override protected void onDestroy() { if(planner!=null)planner.closeChat(); voice.close(); super.onDestroy(); }
+  @Override protected void onPause() { microphone.pause(); if (voice!=null) voice.stop(); if(planner!=null)planner.pauseChat(); super.onPause(); }
+  @Override protected void onDestroy() { microphone.cancel(); if(planner!=null)planner.closeChat(); voice.close(); super.onDestroy(); }
 
   private void requestNotifications() {
     if (Build.VERSION.SDK_INT >= 33) {
@@ -478,6 +463,7 @@ public class MainActivity extends Activity {
   @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
     super.onRequestPermissionsResult(code, permissions, results);
     if (code == 1) refreshReminders();
+    if (code == 42) microphone.permission(results.length>0 && results[0]==0);
   }
 
   private void refreshReminders() {
@@ -528,10 +514,12 @@ public class MainActivity extends Activity {
     save();
   }
 
+  private void persistAgenda() {
+    getSharedPreferences(Agenda.STORE,MODE_PRIVATE).edit().putString(Agenda.KEY,Agenda.encode(drafts)).apply();
+  }
+
   private void save() {
-    StringBuilder data = new StringBuilder();
-    for (Draft d : drafts) data.append(d.line()).append('\n');
-    getPreferences(MODE_PRIVATE).edit().putString("drafts",data.toString()).apply();
+    persistAgenda();
     render();
   }
 
@@ -551,10 +539,51 @@ public class MainActivity extends Activity {
     adapter.notifyDataSetChanged();
   }
 
+  private void followUp(Draft d) {
+    String question = "يا محمد، هل سجلت هذه المسودة أم ما زالت؟";
+    new AlertDialog.Builder(this).setTitle(question)
+        .setMessage(d.text+"\nتغيير المتابعة فقط، بلا قيد مالي.")
+        .setPositiveButton("سجلتها",(a,b)->{ d.recorded=true; save(); })
+        .setNegativeButton("ما زالت",(a,b)->{ d.recorded=false; save(); })
+        .setNeutralButton("إلغاء",null).setOnDismissListener(a->voice.stop()).show();
+    if (audible) voice.speak(question);
+  }
+
+  private void timing(Draft d) {
+    LinearLayout form = box(false,0,16);
+    EditText date = place(form,new EditText(this),4);
+    date.setHint("2026-12-31 13:30");
+    date.setSingleLine();
+    date.setText(d.due==null ? "" : Agenda.FORMAT.format(d.due));
+    EditText length = place(form,new EditText(this),4);
+    length.setHint("مدة الموعد بالدقائق (اختياري)");
+    length.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+    if (d.duration>0) length.setText(String.valueOf(d.duration));
+    CheckBox urgent = place(form,new CheckBox(this),4);
+    urgent.setText("عاجل"); urgent.setChecked(d.urgent);
+    AlertDialog editor = new AlertDialog.Builder(this).setTitle("الاستحقاق بتوقيت عدن")
+        .setMessage("أدخل التاريخ والوقت أو اتركهما فارغين. بإضافة مدة يصبح الوقت بداية موعد. التنبيهات ضمن المراجعات اليومية.")
+        .setView(form).setNegativeButton("إلغاء",null).setPositiveButton("تأكيد",null).show();
+    editor.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+      java.time.Instant at;
+      try { at=Agenda.parse(date.getText().toString()); }
+      catch (java.time.DateTimeException e) { date.setError("اكتب التاريخ والوقت مثل 2026-12-31 13:30"); return; }
+      int minutes;
+      try { minutes=length.length()==0 ? 0 : Integer.parseInt(length.getText().toString()); }
+      catch (NumberFormatException e) { minutes=-1; }
+      if (minutes<0 || minutes>1440 || (minutes>0 && at==null)) {
+        length.setError("تحتاج المدة إلى موعد محدد وبحد أقصى ١٤٤٠ دقيقة"); return;
+      }
+      if (Agenda.conflict(drafts,d,at,minutes)) { date.setError("يتداخل مع موعد قائم"); return; }
+      d.due=at; d.duration=minutes; d.urgent=urgent.isChecked(); save(); editor.dismiss();
+    });
+  }
+
   private void options(Draft d) {
-    String[] choices = { "تعديل", "حذف" };
+    String[] choices = { "تعديل", "حذف", d.debt ? "متابعة التسجيل" : "الموعد والأولوية" };
     new AlertDialog.Builder(this).setTitle(d.debt ? "مسودة دين" : "مهمة")
       .setItems(choices,(dialog,index) -> {
+        if (index == 2) { if (d.debt) followUp(d); else timing(d); return; }
         if (index == 1) {
           new AlertDialog.Builder(this).setTitle("حذف هذا العنصر؟")
             .setMessage(d.text).setNegativeButton("إلغاء",null)
@@ -571,7 +600,7 @@ public class MainActivity extends Activity {
         edit.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
           String value = Draft.clean(field.getText().toString());
           if (value.isEmpty()) { field.setError("اكتب وصفًا"); return; }
-          drafts.set(drafts.indexOf(d),new Draft(d.debt,value,d.done));
+          d.text = value;
           save();
           edit.dismiss();
         });
@@ -586,14 +615,25 @@ public class MainActivity extends Activity {
     @Override public View getView(int position, View recycled, ViewGroup parent) {
       Draft d = getItem(position);
       Row row = recycled == null ? new Row() : (Row) recycled.getTag();
-      row.body.setText(d.text);
+      row.body.setText(d.text + (d.urgent ? " • عاجل" : "")
+          + (d.due==null ? "" : "\n"+Agenda.FORMAT.format(d.due)+(d.duration==0 ? "" : " • "+d.duration+" دقيقة"))
+          + (d.completed==null ? "" : "\nتم الإنجاز "+Agenda.FORMAT.format(d.completed)));
       row.body.setTextColor(d.done ? GRAY : INK);
-      row.kind.setText(d.debt ? "مسودة دين" : d.done ? "منجزة" : "مهمة");
+      row.kind.setText(d.debt ? (d.recorded ? "تمت متابعتها" : "مسودة دين") : d.done ? "منجزة" : "مهمة");
       row.kind.setTextColor(d.debt ? 0xff874709 : TEAL);
       row.done.setVisibility(d.debt ? View.GONE : View.VISIBLE);
       row.done.setChecked(d.done);
       row.done.setContentDescription((d.done ? "إعادة فتح " : "إنجاز ") + d.text);
-      row.done.setOnClickListener(v -> { if (!d.debt) { d.done = row.done.isChecked(); save(); } });
+      row.done.setOnClickListener(v -> { if (!d.debt) {
+        d.done = row.done.isChecked();
+        if (Agenda.conflict(drafts,d,d.due,d.duration)) {
+          d.done=true; row.done.setChecked(true);
+          Toast.makeText(MainActivity.this,"عدّل الموعد المتداخل قبل إعادة الفتح",Toast.LENGTH_LONG).show();
+          return;
+        }
+        d.completed=d.done ? java.time.Instant.now() : null;
+        save();
+      } });
       row.menu.setContentDescription("خيارات " + d.text);
       row.menu.setOnClickListener(v -> options(d));
       return row.root;

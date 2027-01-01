@@ -16,6 +16,7 @@ final class DraftQuery {
                     : filter == 3 ? draft.debt : true;
             if (kind && normalize(draft.text).contains(needle)) result.add(draft);
         }
+        result.sort((a,b) -> Boolean.compare(b.urgent,a.urgent));
         return result;
     }
 

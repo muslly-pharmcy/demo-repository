@@ -3,7 +3,7 @@ package com.musaly.secretary;
 import android.app.Activity;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
-import java.util.Locale;
+import android.speech.tts.Voice;
 
 final class ArabicVoice {
     interface Listener { void state(boolean talking, String issue); }
@@ -22,8 +22,14 @@ final class ArabicVoice {
                     issue = UNAVAILABLE;
                     if (engine == null || result != TextToSpeech.SUCCESS) return;
                     try {
-                        if (engine.setLanguage(Locale.forLanguageTag("ar-SA")) < 0
-                                && engine.setLanguage(new Locale("ar")) < 0) return;
+                        Voice selected=null;
+                        for (Voice candidate : engine.getVoices()) {
+                            if (!"ar".equals(candidate.getLocale().getLanguage()) || candidate.isNetworkConnectionRequired()
+                                    || candidate.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)) continue;
+                            selected=candidate;
+                            if ("SA".equals(candidate.getLocale().getCountry())) break;
+                        }
+                        if (selected==null || engine.setVoice(selected)!=TextToSpeech.SUCCESS) return;
                         engine.setOnUtteranceProgressListener(new UtteranceProgressListener() {
                             private void update(String id, boolean active, String error) {
                                 host.runOnUiThread(() -> {

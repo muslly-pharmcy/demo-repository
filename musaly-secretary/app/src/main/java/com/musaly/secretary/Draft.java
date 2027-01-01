@@ -2,7 +2,11 @@ package com.musaly.secretary;
 
 final class Draft {
     final boolean debt;
-    final String text;
+    String text;
+    String id = java.util.UUID.randomUUID().toString();
+    java.time.Instant due, completed;
+    boolean recorded, urgent;
+    int duration;
     boolean done;
 
     Draft(boolean debt, String text, boolean done) {

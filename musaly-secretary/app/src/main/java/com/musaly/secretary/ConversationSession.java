@@ -111,7 +111,8 @@ final class ConversationSession {
         try{return model!=null&&model.supportsConfirmedPlanningFacts();}
         catch(RuntimeException|LinkageError ex){return false;}
     }
-    synchronized Turn begin(String raw) {
+    Turn begin(String raw) { return begin(raw,""); }
+    synchronized Turn begin(String raw, String note) {
         if (active != null) return turn(Status.BUSY);
         if (raw == null || raw.trim().isEmpty()) return turn(Status.EMPTY);
         String user = raw.trim();
@@ -125,7 +126,9 @@ final class ConversationSession {
         if(planningFacts!=null&&!supportsPlanningFacts(model))return turn(Status.PLANNING_CONTEXT_UNAVAILABLE);
 
         String system = SYSTEM+(planningFacts==null?"":"\n"+planningFacts.localContext());
-        int start = history.size(), chars = system.length() + user.length();
+        if (note.length()>240 || !wellFormed(note)) return turn(Status.TOO_LONG);
+        String input = note.isEmpty() ? user : "ملاحظة المستخدم: "+note+"\nالسؤال الحالي: "+user;
+        int start = history.size(), chars = system.length() + input.length();
         if(chars>MAX_CONTEXT_CHARS)return turn(Status.TOO_LONG);
         // Whole complete pairs only, newest first; retain no half-context.
         while (start >= 2) {
@@ -136,7 +139,7 @@ final class ConversationSession {
         List<Message> prompt = new ArrayList<>();
         prompt.add(new Message(Role.SYSTEM, system));
         prompt.addAll(history.subList(start, history.size()));
-        prompt.add(new Message(Role.USER, user));
+        prompt.add(new Message(Role.USER, input));
         latestDraft = null;
         active = new Request(model, prompt, user, historyOmitted || start != 0, planningFacts!=null);
         return new Turn(Status.STARTED, active.omitted, null, active);

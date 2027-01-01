@@ -32,7 +32,27 @@ final class ConversationPanelView extends LinearLayout {
   private ConfirmedPlanningContext.NumericFacts optedFacts;
   private boolean running,stopping,closed;
   static final int PICK=6841;
-  private Button choose,abortImport;
+  private Button choose,abortImport,read,memory;
+  private long startedAt;
+  private static final String NOTE="assistantNoteV1";
+  private String note() { return host.getPreferences(0).getString(NOTE,""); }
+  private void editNote() {
+    if (running) return;
+    EditText field=new EditText(host);
+    field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(240)});
+    field.setText(note());
+    new AlertDialog.Builder(host).setTitle("ذاكرة محلية اختيارية")
+        .setMessage("يضيف التطبيق الملاحظة إلى كل سؤال محلي حتى تحذفها. لا تكتب معلومات خاصة. يبدأ التعديل أو الحذف محادثة جديدة ويمسح المسودة.")
+        .setView(field).setNegativeButton("رجوع",null)
+        .setNeutralButton("حذف",(a,b)->storeNote(""))
+        .setPositiveButton("حفظ واستخدام",(a,b)->storeNote(field.getText().toString().trim())).show();
+  }
+  private void storeNote(String value) {
+    if (running) return;
+    host.getPreferences(0).edit().putString(NOTE,value).apply();
+    clearChat();
+    memory.setText(value.isEmpty()?"ذاكرة محلية اختيارية":"الذاكرة مفعلة • تعديل أو حذف");
+  }
   private TextView fileStatus;
   private boolean picking;
   private CancellationSignal checking;
@@ -61,6 +81,14 @@ final class ConversationPanelView extends LinearLayout {
     send=button("إرسال",TEAL,PAPER);send.setOnClickListener(v->sendTurn());
     stop=button("إيقاف الرد",PALE,AMBER);stop.setOnClickListener(v->cancelPending());
     clear=button("مسح المحادثة",MINT,TEAL);clear.setOnClickListener(v->new AlertDialog.Builder(host).setTitle("مسح المحادثة المؤقتة؟").setMessage("يمسح التطبيق رسائل المحادثة ونص الكتابة من هذه الشاشة ومن سياق التطبيق. يزيل القيود المؤكدة ومسودة الخطة المعروضة. تبقى حقول ومهام المخطط المدخلة غير مؤكدة حتى تراجعها مجددًا. لا يضمن مسح أي نسخة لدى لوحة المفاتيح أو نظام الهاتف أو تطبيقات أخرى.").setNegativeButton("رجوع",null).setPositiveButton("مسح",(d,i)->clearChat()).show());
+    memory=button(note().isEmpty()?"ذاكرة محلية اختيارية":"الذاكرة مفعلة • تعديل أو حذف",MINT,TEAL);
+    memory.setOnClickListener(v->editNote());
+    Button dictate=button("إملاء سؤال بالعربية",MINT,TEAL);
+    dictate.setOnClickListener(v->{
+      if (!running) ((MainActivity)host).dictate(words->composer.getText().append(" "+words));
+    });
+    read=button("قراءة المسودة أو إيقاف الصوت",MINT,TEAL);
+    read.setOnClickListener(v->{if (reviewedDraft!=null) ((MainActivity)host).readOrStop(reviewedDraft.text);});
     review=button("راجع المسودة وافتح المخطط اليدوي",MINT,TEAL);review.setOnClickListener(v->reviewDraft());
     advisoryFacts.setVisibility(GONE);
     planningScope.setVisibility(GONE);
@@ -151,6 +179,8 @@ final class ConversationPanelView extends LinearLayout {
     recheck.setVisibility(ready?GONE:VISIBLE);
     composer.setEnabled(ready&&!running);send.setEnabled(ready&&!running&&!composer.getText().toString().trim().isEmpty());stop.setEnabled(running&&!stopping);
     updateClearAvailability();
+    memory.setEnabled(!running);
+    read.setEnabled(!running&&reviewedDraft!=null&&session.isCurrentDraft(reviewedDraft));
     review.setEnabled(!running&&manualHandoff!=null&&reviewedDraft!=null&&session.isCurrentDraft(reviewedDraft));
     recheck.setEnabled(!running&&checking==null);
   }
@@ -174,9 +204,13 @@ final class ConversationPanelView extends LinearLayout {
     if(closed||running)return;
     updatePlanningScope();
     session.setPlanningFacts(optedFacts);
-    final String user=composer.getText().toString();final ConversationSession.Turn started=session.begin(user);
+    final String user=composer.getText().toString();final ConversationSession.Turn started=session.begin(user,note());
     if(started.status!=ConversationSession.Status.STARTED){status.setText(explain(started.status));refreshStatus();return;}
     reviewedDraft=null;running=true;stopping=false;final long token=++epoch;composer.setText("");
+    startedAt=android.os.SystemClock.elapsedRealtime();
+    postDelayed(()->{
+      if (!closed && running && token==epoch) status.setText("ما زال النموذج يعمل محليًا. يمكنك إيقاف الرد.");
+    },20000);
     status.setText(started.earlierContextOmitted?"جارٍ إعداد الرد. تم اختصار السياق؛ أعد ذكر القيد المهم إذا لزم.":"جارٍ إعداد الرد المحلي…");refreshStatus();
     try{worker.execute(()->{
       ConversationSession.Turn result=null;
@@ -189,6 +223,7 @@ final class ConversationPanelView extends LinearLayout {
     if(token!=epoch){status.setText("انتهى الطلب الملغى؛ لم يُعرض رد قديم.");refreshStatus();return;}
     if(result!=null&&result.status==ConversationSession.Status.DRAFT&&session.isCurrentDraft(result)){
       reviewedDraft=result;renderHistory();status.setText(result.earlierContextOmitted?"مسودة للمراجعة. اختُصر السياق السابق؛ تحقق من القيود المهمة.":"مسودة محادثة محلية للمراجعة.");
+      status.append(" • "+((android.os.SystemClock.elapsedRealtime()-startedAt)/1000)+" ثانية");
     }else{reviewedDraft=null;composer.setText(user);status.setText(result==null?"تعذّر الرد.":explain(result.status));}
     refreshStatus();
   }
