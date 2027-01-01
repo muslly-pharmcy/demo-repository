@@ -1,4 +1,4 @@
-name: Omega Voice 0.7.1 Android 13
+name: Omega Voice 0.7.2 Android 13
 on:
   push:
     branches: [experiment/musaly-omega-v500]
@@ -19,8 +19,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          for i in {1..24}; do
-            state=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/53168549579" --jq '.conclusion // .status')
+          for i in {1..40}; do
+            state=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/53169908882" --jq '.conclusion // .status')
             case "$state" in
               success) exit 0 ;;
               in_progress|queued) sleep 10 ;;
@@ -30,14 +30,14 @@ jobs:
           exit 1
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: Musaly-Voice-0.7.1
-          run-id: 53168549579
+          name: Musaly-Voice-0.7.2
+          run-id: 53169908882
           github-token: ${{ github.token }}
       - name: Boot disposable Android 13 and exercise the local APK
         run: |
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
-          apk=Musaly-Voice-0.7.1-debug.apk
+          apk=Musaly-Voice-0.7.2-debug.apk
           sha256sum -c SHA256SUMS
           export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
           test -c /dev/kvm
@@ -70,7 +70,7 @@ jobs:
           adb -s emulator-5554 install "$apk"
           adb -s emulator-5554 push "$RUNNER_TEMP/model.gguf" /sdcard/Download/Qwen3-0.6B-Q8_0.gguf
           adb -s emulator-5554 shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/Qwen3-0.6B-Q8_0.gguf
-          python3 -u omega-qa/android.py
+          python3 -u omega-qa/android.py || { adb -s emulator-5554 logcat -b crash -d | tail -n 60; exit 1; }
           adb -s emulator-5554 shell dumpsys meminfo com.musaly.secretary.voice | grep -E 'TOTAL PSS|Native Heap'
           adb -s emulator-5554 shell dumpsys battery | grep -E 'level:|temperature:'
           adb -s emulator-5554 shell dumpsys thermalservice | head -n 12 || true

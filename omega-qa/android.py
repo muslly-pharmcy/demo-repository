@@ -79,7 +79,7 @@ try:
     alarms=adb('shell','dumpsys','alarm')
     assert 'com.musaly.secretary.DAILY' in alarms
     print('PASS permission granted and alarm scheduled, stable records after app restart')
-    adb('install','-r','Musaly-Voice-0.7.1-debug.apk')
+    adb('install','-r','Musaly-Voice-0.7.2-debug.apk')
     launch()
     assert stored_rows()==after
     print('PASS same APK reinstall preserves rows and ids')

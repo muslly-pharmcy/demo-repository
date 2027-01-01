@@ -14,3 +14,8 @@ java -cp "$out" com.musaly.secretary.ContextCheck
 ```
 
 The Android job uses synthetic legacy state on a disposable emulator. Reinstalling the same artifact tests retention only. It does not establish upgrade compatibility with an earlier certificate. Android UI elapsed time includes automation overhead. Emulator thermal and battery readings are not physical phone measurements. Offline speech, model quality, real device testing and the 30-day evaluation are still pending.
+
+## Android 13 regression and replacement
+
+- Do not install 0.7.1. Run 53168817185 launched and found the legacy row, but its XML assertion failed. Run 53169375031 confirmed synthetic row migration and the independent follow-up flag, then failed to restart the app. The XML string contained a trailing newline and four spaces. The parser treated indentation as an extra record.
+- Replacement 0.7.2 (9) candidate 0cbef01b2566517d836804be8217cb013e7d634f, Android build 53169908882. Removed the trailing delimiter, ignored indentation-only rows and added a regression test for real Android serialization. See the Android job on this commit for retest results.
