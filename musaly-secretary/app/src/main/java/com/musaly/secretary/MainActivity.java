@@ -221,7 +221,7 @@ public class MainActivity extends Activity {
       refreshReminders();
     });
     label(schedule,"تنبيه عام لمراجعة القائمة في كل موعد. كتابة وقت داخل مهمة لا تنشئ منبّهًا خاصًا بها.",15,PAPER,14);
-    label(schedule,"إذا كانت النسخة القديمة مثبّتة، أوقف إشعاراتها لتجنّب التكرار.",14,0xffaff3df,12);
+    label(schedule,"النسخة التجريبية منفصلة؛ التذكيرات متوقفة افتراضيًا لتجنّب التكرار. لا تحذف النسخة القديمة.",14,0xffaff3df,12);
 
     tasks = place(header,box(false,0,0),0);
     LinearLayout editor = place(tasks,box(false,PAPER,15),0);
