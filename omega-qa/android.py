@@ -39,46 +39,56 @@ def launch():
 
 def stored_rows():
     xml=adb('exec-out','run-as',app,'cat','shared_prefs/musaly_agenda.xml')
-    return ET.fromstring(xml).find("string[@name='agendaV2']").text.splitlines()
+    data=ET.fromstring(xml).find("string[@name='agendaV2']").text
+    print("Synthetic persisted data",repr(data))
+    return [row for row in data.splitlines() if row.strip()]
 
 # Synthetic old-format preference on a fresh disposable debug install.
 xml=b'<?xml version="1.0" encoding="utf-8"?><map><string name="drafts">legacy</string></map>'
 adb('shell','run-as',app,'mkdir','-p','shared_prefs')
 subprocess.run(['adb','-s','emulator-5554','shell','-T','run-as',app,'tee',
                 'shared_prefs/com.musaly.secretary.MainActivity.xml'],input=xml,check=True,timeout=20)
-launch()
-tap('قائمتي')
-find('legacy')
-before=stored_rows()
-assert len(before)==1 and before[0].endswith('legacy')
-print('PASS legacy preferences migrated on launch')
-tap('اكتب مهمة أو مسودة دين')
-adb('shell','input','text','synthetic')
-adb('shell','input','keyevent','111')
-tap('مسودة دين')
-tap('خيارات synthetic')
-tap('متابعة التسجيل')
-tap('سجلتها')
-find('تمت متابعتها')
-after=stored_rows()
-assert len(after)==2 and after[0]==before[0] and after[1].split('\t')[1]=='true'
-print('PASS separate debt review flag, existing record unchanged')
-tap('التذكيرات')
-find('الإشعارات متوقفة  •  تفعيل')
-print('PASS notifications denied by default')
-adb('shell','pm','grant',app,'android.permission.POST_NOTIFICATIONS')
-adb('shell','am','force-stop',app)
-launch()
-tap('التذكيرات')
-find('إيقاف التذكيرات مؤقتًا')
-assert stored_rows()==after
-alarms=adb('shell','dumpsys','alarm')
-assert 'com.musaly.secretary.DAILY' in alarms
-print('PASS permission granted and alarm scheduled, stable records after app restart')
-adb('install','-r','Musaly-Voice-0.7.1-debug.apk')
-launch()
-assert stored_rows()==after
-print('PASS same APK reinstall preserves rows and ids')
+errors=[]
+try:
+    launch()
+    tap('قائمتي')
+    find('legacy')
+    before=stored_rows()
+    assert len(before)==1 and before[0].endswith('legacy')
+    print('PASS legacy preferences migrated on launch')
+    tap('اكتب مهمة أو مسودة دين')
+    adb('shell','input','text','synthetic')
+    adb('shell','input','keyevent','111')
+    tap('مسودة دين')
+    tap('خيارات synthetic')
+    tap('متابعة التسجيل')
+    tap('سجلتها')
+    find('تمت متابعتها')
+    after=stored_rows()
+    assert len(after)==2 and after[0]==before[0] and after[1].split('\t')[1]=='true'
+    print('PASS separate debt review flag, existing record unchanged')
+    tap('التذكيرات')
+    find('الإشعارات متوقفة  •  تفعيل')
+    print('PASS notifications denied by default')
+    adb('shell','pm','grant',app,'android.permission.POST_NOTIFICATIONS')
+    adb('shell','am','force-stop',app)
+    launch()
+    tap('التذكيرات')
+    find('إيقاف التذكيرات مؤقتًا')
+    assert stored_rows()==after
+    alarms=adb('shell','dumpsys','alarm')
+    assert 'com.musaly.secretary.DAILY' in alarms
+    print('PASS permission granted and alarm scheduled, stable records after app restart')
+    adb('install','-r','Musaly-Voice-0.7.1-debug.apk')
+    launch()
+    assert stored_rows()==after
+    print('PASS same APK reinstall preserves rows and ids')
+except Exception as error:
+    import traceback
+    traceback.print_exc()
+    errors.append("agenda or permissions")
+    adb('shell','am','force-stop',app)
+    launch()
 tap('خطتي')
 find('اختيار نموذج من الهاتف')
 print('PASS launch, navigation, local picker button')
@@ -117,3 +127,5 @@ for question in ['Say hello in one word only','Reply with the number 5 only','Su
         break
 else:
     raise RuntimeError('All short requests failed')
+if errors:
+    raise RuntimeError(str(errors))
