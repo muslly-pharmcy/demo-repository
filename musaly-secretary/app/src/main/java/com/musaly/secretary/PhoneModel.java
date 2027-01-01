@@ -21,6 +21,10 @@ final class PhoneModel implements ConversationSession.LocalModel {
         return engine.ready()?ConversationSession.ModelState.READY:ConversationSession.ModelState.NOT_LOADED;
     }
     void stop() { OfflineEngine.cancel(ticket); }
+    int profile(){return engine.profile();}
+    String modelLabel(){return engine.modelLabel();}
+    String modelFilename(){return engine.modelFilename();}
+    void selectProfile(int index){engine.selectProfile(index);}
     void startCheck() { preparing=true; }
     String prepare(Uri uri, CancellationSignal cancel, LongConsumer progress) {
         try { return engine.prepare(uri,cancel,progress); }
