@@ -29,8 +29,12 @@ int64_t last_ticket=0;
 struct Stop {
   int64_t ticket;
   Clock::time_point deadline;
+  const char *phase="DEADLINE_SETUP";
   bool expired() const { return cancelled.load()>=ticket || Clock::now()>=deadline; }
-  void check() const { if(expired()) throw Failure("CANCELLED_OR_TIMEOUT"); }
+  void check() const {
+    if(cancelled.load()>=ticket) throw Failure("USER_CANCELLED");
+    if(Clock::now()>=deadline) throw Failure(phase);
+  }
 };
 bool abort_cb(void *u) { return static_cast<Stop*>(u)->expired(); }
 bool progress_cb(float,void *u) { return !abort_cb(u); }
@@ -108,6 +112,7 @@ Java_com_musaly_nativechat_LocalNative_generate(JNIEnv *e,jclass,jbyteArray priv
     mp.n_gpu_layers=0;
     mp.progress_callback=progress_cb;
     mp.progress_callback_user_data=&stop;
+    stop.phase="DEADLINE_MODEL_LOAD";
     std::unique_ptr<llama_model,decltype(&llama_model_free)> model(
       llama_model_load_from_file(path.c_str(),mp),llama_model_free);
     stop.check();
@@ -125,6 +130,7 @@ Java_com_musaly_nativechat_LocalNative_generate(JNIEnv *e,jclass,jbyteArray priv
         llama_model_n_params(model.get())>MAX_PARAMS)
       throw Failure("UNSUPPORTED_MODEL");
 #endif
+    stop.phase="DEADLINE_SETUP";
     auto templ=llama_model_chat_template(model.get(),nullptr);
     if(!templ) throw Failure("TEMPLATE_REQUIRED");
 #ifdef MUSALY_SMALL
@@ -147,14 +153,20 @@ Java_com_musaly_nativechat_LocalNative_generate(JNIEnv *e,jclass,jbyteArray priv
     int nt=llama_tokenize(vocab,prompt.data(),prompt.size(),tokens.data(),tokens.size(),false,true);
     if(nt<=0||nt>CTX-OUT) throw Failure("CONTEXT_LIMIT");
     auto cp=llama_context_default_params();
-    cp.n_ctx=CTX;cp.n_batch=BATCH;cp.n_ubatch=BATCH;cp.n_seq_max=1;
+    // Enough capacity for the entire verified prompt + unchanged output allowance.
+    // Round up to avoid unnecessary 4096-token KV allocation for short turns.
+    cp.n_ctx=std::max(1024,((nt+OUT+255)/256)*256);
+    if(cp.n_ctx>CTX) throw Failure("CONTEXT_LIMIT");
+    cp.n_batch=BATCH;cp.n_ubatch=BATCH;cp.n_seq_max=1;
     cp.n_threads=4;cp.n_threads_batch=4;cp.offload_kqv=false;cp.op_offload=false;
     cp.abort_callback=abort_cb;cp.abort_callback_data=&stop;
+    stop.phase="DEADLINE_CONTEXT";
     std::unique_ptr<llama_context,decltype(&llama_free)> ctx(llama_init_from_model(model.get(),cp),llama_free);
     stop.check();
     if(!ctx) throw Failure("CONTEXT_CREATE_FAILED");
     std::unique_ptr<llama_sampler,decltype(&llama_sampler_free)> sampler(llama_sampler_init_greedy(),llama_sampler_free);
     if(!sampler) throw Failure("SAMPLER_CREATE_FAILED");
+    stop.phase="DEADLINE_PREFILL";
     for(int i=0;i<nt;i+=BATCH) {
       stop.check();
       int count=std::min(BATCH,nt-i);
@@ -162,6 +174,7 @@ Java_com_musaly_nativechat_LocalNative_generate(JNIEnv *e,jclass,jbyteArray priv
         stop.check();throw Failure("DECODE_FAILED");
       }
     }
+    stop.phase="DEADLINE_GENERATION";
     std::string answer;
     bool ended=false;
     for(int i=0;i<OUT;i++){
