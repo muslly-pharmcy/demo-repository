@@ -42,6 +42,8 @@ final class PhoneModel implements ConversationSession.LocalModel {
         if(code==null)return "UNKNOWN_LOCAL_FAILURE";
         switch(code){
             case "BUSY":case "STALE_TICKET":case "CANCELLED_OR_TIMEOUT":case "INVALID_HISTORY":
+            case "USER_CANCELLED":case "DEADLINE_SETUP":case "DEADLINE_MODEL_LOAD":case "DEADLINE_CONTEXT":
+            case "DEADLINE_PREFILL":case "DEADLINE_GENERATION":
             case "INVALID_INPUT":case "SYSTEM_REQUIRED":case "INVALID_SYSTEM":case "UNSUPPORTED_MODEL_PIN":
             case "MODEL_LOAD_FAILED":case "UNSUPPORTED_MODEL":case "TEMPLATE_REQUIRED":case "TEMPLATE_UNSUPPORTED":
             case "TOKENIZER_UNAVAILABLE":case "CONTEXT_LIMIT":case "CONTEXT_CREATE_FAILED":case "SAMPLER_CREATE_FAILED":
