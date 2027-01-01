@@ -11,13 +11,16 @@ def nodes():
 def find(labels,timeout=35):
     if isinstance(labels,str): labels=[labels]
     until=time.monotonic()+timeout
+    ns=[]
     while time.monotonic()<until:
-        ns=nodes()
+        try: ns=nodes()
+        except subprocess.CalledProcessError:
+            time.sleep(1); continue
         for n in ns:
             if n.get("enabled")=="true" and any(n.get(k,"") in labels for k in ("text","content-desc")):
                 if n.get("bounds"): return n
         time.sleep(.8)
-    raise AssertionError("Missing expected UI control: "+str(labels))
+    raise AssertionError("Missing expected UI control: "+str(labels)+"; visible="+str([n.get("text") or n.get("content-desc") for n in ns if n.get("text") or n.get("content-desc")][-40:]))
 def tap(labels,timeout=35):
     n=find(labels,timeout)
     x,y,r,b=map(int,re.findall(r"\d+",n.get("bounds")))
@@ -50,7 +53,7 @@ adb("shell","wm","size","1080x3200")
 adb("shell","wm","density","280")
 assert adb("shell","getprop","ro.build.version.sdk")=="33"
 adb("shell","am","start","-W","-n",APP+"/com.musaly.secretary.MainActivity")
-tap("محادثة دون إنترنت")
+find("سكرتير المصلي • المحادثة والمهام")
 start("توزيع مهمتين بالتوازي")
 fill("الوقت المتاح من الآن","30")
 fill("مدة مهمتك","25")
