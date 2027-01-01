@@ -32,7 +32,7 @@ final class ConversationPanelView extends LinearLayout {
   private ConfirmedPlanningContext.NumericFacts optedFacts;
   private boolean running,stopping,closed;
   static final int PICK=6841;
-  private Button choose,abortImport,read,memory;
+  private Button choose,abortImport,read,memory,modelSelector;
   private long startedAt;
   private static final String NOTE="assistantNoteV1";
   private String note() { return host.getPreferences(0).getString(NOTE,""); }
@@ -63,11 +63,13 @@ final class ConversationPanelView extends LinearLayout {
     super(activity);host=activity;model=local;session=new ConversationSession(local);manualHandoff=handoff;planning=confirmedPlanning;invalidatePlanning=onPlanningClear;
     setOrientation(VERTICAL);setLayoutDirection(LAYOUT_DIRECTION_RTL);setSaveEnabled(false);
     setPadding(dp(14),dp(14),dp(14),dp(14));setBackground(shape(PAPER,20));
-    text(this,"المحادثة الذكية",21,NAVY,true);
+    text(this,"سكرتير المصلي • المحادثة والمهام",21,NAVY,true);
     modelStatus=text(this,"",16,AMBER,true);
     device=text(this,"",14,GRAY,false);
     text(this,"المحادثة مؤقتة داخل التطبيق؛ لا يحفظ التطبيق الرسائل في السجلات ولا يرسلها خارجه. الرد مسودة فقط. لا تكتب بيانات المرضى أو الأسرار.",15,GRAY,false);
     fileStatus=text(this,"",14,TEAL,true);
+    modelSelector=button("اختيار حجم النموذج",MINT,TEAL);
+    modelSelector.setOnClickListener(v->selectModel());
     choose=button("اختيار نموذج من الهاتف",TEAL,PAPER);
     choose.setOnClickListener(v->pickModel());
     abortImport=button("إلغاء الفحص أو الاستيراد",PALE,AMBER);
@@ -98,10 +100,21 @@ final class ConversationPanelView extends LinearLayout {
     advisoryFacts.setOnCheckedChangeListener((b,on)->selectAdvisoryFacts(on));
     updatePlanningScope();renderHistory();refreshStatus();
   }
+  private void selectModel(){
+    if(closed||running||checking!=null||picking||!(model instanceof PhoneModel))return;
+    PhoneModel phone=(PhoneModel)model;
+    new AlertDialog.Builder(host).setTitle("نوع العقل المحلي")
+      .setSingleChoiceItems(new String[]{"Qwen 0.6B • خفيف ومحدود","Qwen 4B • تجريبي، ليس معتمدًا لجودة الحوار"},phone.profile(),(d,i)->{
+        d.dismiss();if(phone.profile()==i)return;
+        new AlertDialog.Builder(host).setTitle("تغيير النموذج؟")
+          .setMessage("تبدأ محادثة جديدة. تبقى مهامك وذاكرتك المحلية التي حفظتها. لا يُنزّل التطبيق أي ملف تلقائيًا ولا يحذف النموذج السابق.")
+          .setNegativeButton("رجوع",null).setPositiveButton("تغيير",(x,y)->{if(closed||running||checking!=null||picking)return;phone.selectProfile(i);clearChat();fileStatus.setText("اختر ملف "+phone.modelFilename()+" أو افحصه إذا سبق استيراده.");refreshStatus();}).show();
+      }).setNegativeButton("رجوع",null).show();
+  }
   private void pickModel(){
-    if(closed||running||checking!=null||picking)return;
+    if(closed||running||checking!=null||picking||!(model instanceof PhoneModel))return;
     new AlertDialog.Builder(host).setTitle("استيراد نموذج محلي")
-      .setMessage("اختر Qwen3-0.6B-Q8_0.gguf من التخزين الداخلي. حجم الملف 639 ميغابايت. يحتفظ التطبيق بنسخة خاصة بعد التحقق من بصمتها. لا يُرسل الملف إلى أي خادم.")
+      .setMessage("اختر "+((PhoneModel)model).modelFilename()+" من التخزين الداخلي. يحتفظ التطبيق بنسخة خاصة بعد التحقق من البصمة. لا يُرسل الملف إلى أي خادم.")
       .setNegativeButton("رجوع",null).setPositiveButton("فتح الملفات",(dialog,which)->{
         if(closed||running||checking!=null)return;
         Intent open=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
@@ -172,12 +185,15 @@ final class ConversationPanelView extends LinearLayout {
     if((!ready||!ConversationSession.supportsPlanningFacts(model))&&advisoryFacts.isChecked()){advisoryFacts.setChecked(false);}
     advisoryFacts.setEnabled(advisoryFacts.isChecked()||(!running&&planning.current()!=null&&confirmedTransportReady()));
     ready=ready&&checking==null;
-    device.setText(ready?"Qwen3 • ردود تجريبية للتخطيط فقط. لا تعتمد عليها في قرارات طبية أو مالية.":"Qwen3-0.6B-Q8_0.gguf • 639 ميغابايت. إذا سبق استيراده فاختر فحص النموذج المحفوظ.");
+    String label=model instanceof PhoneModel?((PhoneModel)model).modelLabel():"محرك غير متاح";
+    device.setText(label+(ready?" • ردود تجريبية للمراجعة فقط.":" • إذا سبق استيراده فاختر فحص النموذج المحفوظ."));
+    modelSelector.setEnabled(!running&&checking==null&&!picking);
     choose.setEnabled(!running&&checking==null);
     choose.setVisibility(ready?GONE:VISIBLE);
     abortImport.setVisibility(checking==null?GONE:VISIBLE);
     recheck.setVisibility(ready?GONE:VISIBLE);
-    composer.setEnabled(ready&&!running);send.setEnabled(ready&&!running&&!composer.getText().toString().trim().isEmpty());stop.setEnabled(running&&!stopping);
+    // Local commands remain usable before model import; free text is preserved if unavailable.
+    composer.setEnabled(!running&&checking==null);send.setEnabled(!running&&checking==null&&!composer.getText().toString().trim().isEmpty());stop.setEnabled(running&&!stopping);
     updateClearAvailability();
     memory.setEnabled(!running);
     read.setEnabled(!running&&reviewedDraft!=null&&session.isCurrentDraft(reviewedDraft));
@@ -199,9 +215,24 @@ final class ConversationPanelView extends LinearLayout {
       text(bubble,m.text,17,NAVY,false);
     }
   }
-  private String explain(ConversationSession.Status state){switch(state){case EMPTY:return "اكتب رسالة أولًا.";case TOO_LONG:return "الرسالة غير صالحة أو أطول من ١٢٠٠ حرف.";case BUSY:return "انتظر انتهاء الرد الحالي.";case CANCELLED:return "تم إيقاف الطلب، ولم يعتمد رد.";case INCOMPLETE:return "لم يكتمل الرد؛ حاول مجددًا بنفسك.";case INVALID_FINAL:return "لم يُقبل الرد النهائي؛ لم تُعرض مسودة.";case PLANNING_CONTEXT_UNAVAILABLE:return "المحرك المحلي غير معتمد لنقل حقائق التخطيط؛ لم يُعتمد رد مرتبط بالأرقام.";case MODEL_LOADING:return "النموذج قيد التجهيز.";case MODEL_NOT_LOADED:return "النموذج غير محمّل.";case MODEL_UNAVAILABLE:return "النموذج غير متاح؛ استخدم التخطيط اليدوي.";default:return "تعذّر إكمال الرد. جرّب سؤالًا أقصر أو امسح المحادثة وراجع الذاكرة المتاحة.";}}
+  private String explain(ConversationSession.Status state){switch(state){case EMPTY:return "اكتب رسالة أولًا.";case TOO_LONG:return "الرسالة غير صالحة أو أطول من ١٢٠٠ حرف.";case BUSY:return "انتظر انتهاء الرد الحالي.";case CANCELLED:return "تم إيقاف الطلب، ولم يعتمد رد.";case INCOMPLETE:return "لم يكتمل الرد؛ حاول مجددًا بنفسك.";case INVALID_FINAL:return "لم يُقبل الرد النهائي؛ لم تُعرض مسودة.";case PLANNING_CONTEXT_UNAVAILABLE:return "المحرك المحلي غير معتمد لنقل حقائق التخطيط؛ لم يُعتمد رد مرتبط بالأرقام.";case MODEL_LOADING:return "النموذج قيد التجهيز.";case MODEL_NOT_LOADED:return "سؤالك محفوظ هنا. اختر نموذجًا محليًا أو افحص النموذج المحفوظ، ثم أرسل مجددًا. الأوامر المحلية المحددة تعمل بدونه.";case MODEL_UNAVAILABLE:return "النموذج غير متاح؛ استخدم التخطيط اليدوي.";default:return "تعذّر إكمال الرد. جرّب سؤالًا أقصر أو امسح المحادثة وراجع الذاكرة المتاحة.";}}
+  void acceptFromHome(String text) {
+    if(closed)return;
+    if(running||checking!=null){status.setText("انتظر انتهاء الطلب أو الفحص ثم أعد إرسال سؤالك.");return;}
+    if(composer.length()>0&&!composer.getText().toString().equals(text)){
+      new AlertDialog.Builder(host).setTitle("لديك سؤال غير مرسل").setMessage("هل تستبدله بالسؤال الجديد؟").setNegativeButton("رجوع",null).setPositiveButton("استبدال",(a,b)->{composer.setText(text);sendTurn();}).show();return;
+    }
+    composer.setText(text);sendTurn();
+  }
   private void sendTurn(){
-    if(closed||running)return;
+    if(closed||running||checking!=null)return;
+    UnifiedRequestRouter.Decision decision=UnifiedRequestRouter.route(composer.getText().toString());
+    if(decision.kind==UnifiedRequestRouter.Kind.INVALID){status.setText(decision.message);return;}
+    if(decision.kind==UnifiedRequestRouter.Kind.LOCAL){
+      reviewedDraft=null;
+      String reply=((MainActivity)host).localCommandFromConversation(decision.local);
+      composer.setText("");status.setText("وظيفة محلية • "+reply);refreshStatus();return;
+    }
     updatePlanningScope();
     session.setPlanningFacts(optedFacts);
     final String user=composer.getText().toString();final ConversationSession.Turn started=session.begin(user,note());
