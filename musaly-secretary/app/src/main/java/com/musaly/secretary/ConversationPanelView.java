@@ -32,7 +32,7 @@ final class ConversationPanelView extends LinearLayout {
   private ConfirmedPlanningContext.NumericFacts optedFacts;
   private boolean running,stopping,closed;
   static final int PICK=6841;
-  private Button choose,abortImport,read,memory,modelSelector;
+  private Button choose,abortImport,read,memory,modelSelector,purposeButton;
   private long startedAt;
   private static final String NOTE="assistantNoteV1";
   private String note() { return host.getPreferences(0).getString(NOTE,""); }
@@ -64,6 +64,8 @@ final class ConversationPanelView extends LinearLayout {
     setOrientation(VERTICAL);setLayoutDirection(LAYOUT_DIRECTION_RTL);setSaveEnabled(false);
     setPadding(dp(14),dp(14),dp(14),dp(14));setBackground(shape(PAPER,20));
     text(this,"سكرتير المصلي • المحادثة والمهام",21,NAVY,true);
+    purposeButton=button("الوكيل الشخصي • تبديل إلى المساعدة البرمجية",MINT,TEAL);
+    purposeButton.setOnClickListener(v->changePurpose());
     modelStatus=text(this,"",16,AMBER,true);
     device=text(this,"",14,GRAY,false);
     text(this,"المحادثة مؤقتة داخل التطبيق؛ لا يحفظ التطبيق الرسائل في السجلات ولا يرسلها خارجه. الرد مسودة فقط. لا تكتب بيانات المرضى أو الأسرار.",15,GRAY,false);
@@ -99,6 +101,18 @@ final class ConversationPanelView extends LinearLayout {
     composer.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int x){}public void onTextChanged(CharSequence s,int a,int b,int c){refreshStatus();}public void afterTextChanged(Editable e){}});
     advisoryFacts.setOnCheckedChangeListener((b,on)->selectAdvisoryFacts(on));
     updatePlanningScope();renderHistory();refreshStatus();
+  }
+  private boolean programming(){return session.purpose()==ConversationSession.Purpose.PROGRAMMING;}
+  private void changePurpose(){
+    if(closed||running||checking!=null||picking||session.busy())return;
+    final ConversationSession.Purpose next=programming()?ConversationSession.Purpose.PERSONAL:ConversationSession.Purpose.PROGRAMMING;
+    new AlertDialog.Builder(host).setTitle(next==ConversationSession.Purpose.PROGRAMMING?"تفعيل الذراع البرمجي":"العودة للوكيل الشخصي")
+      .setMessage("سيبدأ سياق محادثة جديد دون تغيير مهامك المحفوظة. المساعدة البرمجية تقترح وتشرح الكود، ولا تنفذه أو تعدّل النظام. لا تنقل بيانات خاصة إلى سياق البرمجة.")
+      .setNegativeButton("رجوع",null).setPositiveButton("تبديل",(d,i)->{
+        if(closed||running||checking!=null||picking||session.busy())return;
+        clearChat();optedFacts=null;advisoryFacts.setChecked(false);
+        if(session.setPurpose(next)){renderHistory();status.setText(programming()?"الذراع البرمجي المحلي جاهز للمسودات والمراجعة.":"الوكيل الشخصي • تنظيم المهام والمحادثة.");refreshStatus();}
+      }).show();
   }
   private void selectModel(){
     if(closed||running||checking!=null||picking||!(model instanceof PhoneModel))return;
@@ -154,7 +168,7 @@ final class ConversationPanelView extends LinearLayout {
   private TextView text(LinearLayout p,String value,int sp,int color,boolean bold){TextView t=new TextView(host);t.setText(value);t.setTextSize(sp);t.setTextColor(color);if(bold)t.setTypeface(Typeface.DEFAULT_BOLD);t.setTextIsSelectable(false);return put(p,t,6);}
   private Button button(String label,int color,int fg){Button b=new Button(host);b.setText(label);b.setTextColor(fg);b.setTextSize(16);b.setMinHeight(dp(48));b.setBackground(shape(color,12));return put(this,b,8);}
   private ConversationSession.ModelState currentState(){try{ConversationSession.ModelState s=model==null?null:model.state();return s==null?ConversationSession.ModelState.UNAVAILABLE:s;}catch(RuntimeException|LinkageError e){return ConversationSession.ModelState.UNAVAILABLE;}}
-  private boolean confirmedTransportReady(){return currentState()==ConversationSession.ModelState.READY&&ConversationSession.supportsPlanningFacts(model);}
+  private boolean confirmedTransportReady(){return !programming()&&currentState()==ConversationSession.ModelState.READY&&ConversationSession.supportsPlanningFacts(model);}
   private void selectAdvisoryFacts(boolean enabled){
     if(closed)return;
     ConfirmedPlanningContext.Confirmed c=planning.current();
@@ -188,6 +202,9 @@ final class ConversationPanelView extends LinearLayout {
     String label=model instanceof PhoneModel?((PhoneModel)model).modelLabel():"محرك غير متاح";
     device.setText(label+(ready?" • ردود تجريبية للمراجعة فقط.":" • إذا سبق استيراده فاختر فحص النموذج المحفوظ."));
     modelSelector.setEnabled(!running&&checking==null&&!picking);
+    purposeButton.setEnabled(!running&&checking==null&&!picking&&!session.busy());
+    purposeButton.setText(programming()?"الذراع البرمجي • مسودات فقط • العودة للوكيل الشخصي":"الوكيل الشخصي • تبديل إلى المساعدة البرمجية");
+    composer.setHint(programming()?"اكتب هدفك أو سؤالك البرمجي (حتى ١٢٠٠ حرف)":"اكتب ما تريد ترتيبه… (حتى ١٢٠٠ حرف)");
     choose.setEnabled(!running&&checking==null);
     choose.setVisibility(ready?GONE:VISIBLE);
     abortImport.setVisibility(checking==null?GONE:VISIBLE);
@@ -195,9 +212,9 @@ final class ConversationPanelView extends LinearLayout {
     // Local commands remain usable before model import; free text is preserved if unavailable.
     composer.setEnabled(!running&&checking==null);send.setEnabled(!running&&checking==null&&!composer.getText().toString().trim().isEmpty());stop.setEnabled(running&&!stopping);
     updateClearAvailability();
-    memory.setEnabled(!running);
+    memory.setEnabled(!running&&!programming());memory.setVisibility(programming()?GONE:VISIBLE);
     read.setEnabled(!running&&reviewedDraft!=null&&session.isCurrentDraft(reviewedDraft));
-    review.setEnabled(!running&&manualHandoff!=null&&reviewedDraft!=null&&session.isCurrentDraft(reviewedDraft));
+    review.setEnabled(!programming()&&!running&&manualHandoff!=null&&reviewedDraft!=null&&session.isCurrentDraft(reviewedDraft));review.setVisibility(programming()?GONE:VISIBLE);
     recheck.setEnabled(!running&&checking==null);
   }
   private void renderHistory(){
@@ -212,7 +229,7 @@ final class ConversationPanelView extends LinearLayout {
           :"حالة التطبيق: سياق مؤقت؛ مسودة بلا تنفيذ.",14,GRAY,true);
         if(m.planningFactsIncluded)text(bubble,"أُضيفت أرقام مؤكدة إلى سياق النموذج المحلي؛ تحقق من التزام الرد بها.",13,GRAY,false);
       }
-      text(bubble,m.text,17,NAVY,false);
+      TextView content=text(bubble,m.text,17,NAVY,false);if(programming()&&m.role==ConversationSession.Role.ASSISTANT)content.setTextIsSelectable(true);
     }
   }
   private String explain(ConversationSession.Status state){switch(state){case EMPTY:return "اكتب رسالة أولًا.";case TOO_LONG:return "الرسالة غير صالحة أو أطول من ١٢٠٠ حرف.";case BUSY:return "انتظر انتهاء الرد الحالي.";case CANCELLED:return "تم إيقاف الطلب، ولم يعتمد رد.";case INCOMPLETE:return "لم يكتمل الرد؛ حاول مجددًا بنفسك.";case INVALID_FINAL:return "لم يُقبل الرد النهائي؛ لم تُعرض مسودة.";case PLANNING_CONTEXT_UNAVAILABLE:return "المحرك المحلي غير معتمد لنقل حقائق التخطيط؛ لم يُعتمد رد مرتبط بالأرقام.";case MODEL_LOADING:return "النموذج قيد التجهيز.";case MODEL_NOT_LOADED:return "سؤالك محفوظ هنا. اختر نموذجًا محليًا أو افحص النموذج المحفوظ، ثم أرسل مجددًا. الأوامر المحلية المحددة تعمل بدونه.";case MODEL_UNAVAILABLE:return "النموذج غير متاح؛ استخدم التخطيط اليدوي.";default:return "تعذّر إكمال الرد. جرّب سؤالًا أقصر أو امسح المحادثة وراجع الذاكرة المتاحة.";}}
@@ -226,7 +243,7 @@ final class ConversationPanelView extends LinearLayout {
   }
   private void sendTurn(){
     if(closed||running||checking!=null)return;
-    UnifiedRequestRouter.Decision decision=UnifiedRequestRouter.route(composer.getText().toString());
+    UnifiedRequestRouter.Decision decision=programming()?UnifiedRequestRouter.routeProgramming(composer.getText().toString()):UnifiedRequestRouter.route(composer.getText().toString());
     if(decision.kind==UnifiedRequestRouter.Kind.INVALID){status.setText(decision.message);return;}
     if(decision.kind==UnifiedRequestRouter.Kind.LOCAL){
       reviewedDraft=null;
@@ -234,8 +251,8 @@ final class ConversationPanelView extends LinearLayout {
       composer.setText("");status.setText("وظيفة محلية • "+reply);refreshStatus();return;
     }
     updatePlanningScope();
-    session.setPlanningFacts(optedFacts);
-    final String user=composer.getText().toString();final ConversationSession.Turn started=session.begin(user,note());
+    if(!programming())session.setPlanningFacts(optedFacts);
+    final String user=composer.getText().toString();final ConversationSession.Turn started=session.begin(user,programming()?"":note());
     if(started.status!=ConversationSession.Status.STARTED){status.setText(explain(started.status));refreshStatus();return;}
     reviewedDraft=null;running=true;stopping=false;final long token=++epoch;composer.setText("");
     startedAt=android.os.SystemClock.elapsedRealtime();
@@ -267,7 +284,7 @@ final class ConversationPanelView extends LinearLayout {
   }
   private void clearChat(){if(closed)return;invalidatePlanning.run();epoch++;reviewedDraft=null;session.clear();if(model instanceof PhoneModel)((PhoneModel)model).stop();composer.setText("");if(running)stopping=true;renderHistory();status.setText(running?"مُسحت المحادثة. انتظر انتهاء الطلب الملغى.":"مُسحت المحادثة من سياق التطبيق.");refreshStatus();}
   private void reviewDraft(){
-    final ConversationSession.Turn draft=reviewedDraft;if(closed||running||draft==null||!session.isCurrentDraft(draft)||manualHandoff==null)return;
+    final ConversationSession.Turn draft=reviewedDraft;if(closed||programming()||running||draft==null||!session.isCurrentDraft(draft)||manualHandoff==null)return;
     new AlertDialog.Builder(host).setTitle("راجع المسودة قبل التخطيط").setMessage(draft.text+"\n\nلن تُحفظ أو تُفسَّر الرسالة كأوامر. أدخل المهام والمدة والأولوية بنفسك في المخطط اليدوي.").setNegativeButton("رجوع",null).setPositiveButton("فتح المخطط اليدوي",(d,i)->{if(!closed&&!running&&session.isCurrentDraft(draft))manualHandoff.run();}).show();
   }
   void closePanel(){if(closed)return;planning.clear();updatePlanningScope();closed=true;if(checking!=null)checking.cancel();epoch++;reviewedDraft=null;session.clear();if(model instanceof PhoneModel)((PhoneModel)model).stop();composer.setText("");transcript.removeAllViews();worker.shutdown();}
