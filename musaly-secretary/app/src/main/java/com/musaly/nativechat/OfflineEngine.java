@@ -33,15 +33,15 @@ public final class OfflineEngine {
     public OfflineEngine(Context context) {
         app = context.getApplicationContext();
         int saved=app.getSharedPreferences("local-model-profile",Context.MODE_PRIVATE).getInt("selected",0);
-        profile=saved==1?1:0;
+        profile=(saved==1||saved==2)?saved:0;
     }
     public boolean ready() { return ready; }
     public int profile() { return profile; }
-    private ModelImportCore.Pin pin() { return profile==1?ModelImportCore.FOUR:LIGHT; }
-    public String modelLabel(){return profile==1?"Qwen3-4B Q4_K_M • تجريبي، 2.5 GB":"Qwen3-0.6B Q8_0 • محدود، 639 MB";}
-    public String modelFilename(){return profile==1?"Qwen3-4B-Q4_K_M.gguf":"Qwen3-0.6B-Q8_0.gguf";}
+    private ModelImportCore.Pin pin() { return profile==1?ModelImportCore.FOUR:profile==2?ModelImportCore.MID:LIGHT; }
+    public String modelLabel(){return profile==1?"Qwen3-4B Q4_K_M • تجريبي، 2.5 GB":profile==2?"Qwen3-1.7B Q4_K_M • مقارنة تجريبية، 1.28 GB":"Qwen3-0.6B Q8_0 • محدود، 639 MB";}
+    public String modelFilename(){return profile==1?"Qwen3-4B-Q4_K_M.gguf":profile==2?"Qwen3-1.7B-Q4_K_M.gguf":"Qwen3-0.6B-Q8_0.gguf";}
     public void selectProfile(int index){
-        if(index!=0&&index!=1)throw new IllegalArgumentException();
+        if(index!=0&&index!=1&&index!=2)throw new IllegalArgumentException();
         synchronized(LOCK){if(profile==index)return;ready=false;profile=index;
             app.getSharedPreferences("local-model-profile",Context.MODE_PRIVATE).edit().putInt("selected",profile).apply();}
     }
@@ -55,7 +55,7 @@ public final class OfflineEngine {
     private boolean enoughMemory() {
         ActivityManager.MemoryInfo m = new ActivityManager.MemoryInfo();
         app.getSystemService(ActivityManager.class).getMemoryInfo(m);
-        long reserve=profile==1?(1536L << 20):(640L << 20);
+        long reserve=profile==1?(1536L << 20):profile==2?(1024L<<20):(640L << 20);
         return !m.lowMemory && m.availMem >= pin().bytes + Math.max(m.threshold,reserve);
     }
     private boolean verified(Path dir, BooleanSupplier stop) {
@@ -81,7 +81,7 @@ public final class OfflineEngine {
                     bytes->progress.accept(bytes*100/pin().bytes),ModelImportCore.RESERVE);
                 switch (result) {
                     case VERIFIED: break;
-                    case NO_SPACE: return profile==1?"يلزم نحو 3.1 GB مساحة حرة إضافية لنسخ النموذج التجريبي.":"حرّر ١٫٢ غيغابايت على الأقل ثم أعد المحاولة.";
+                    case NO_SPACE: return profile==1?"يلزم نحو 3.1 GB مساحة حرة إضافية لنسخ النموذج التجريبي.":profile==2?"يلزم نحو 1.9 GB مساحة حرة إضافية للنموذج التجريبي.":"حرّر ١٫٢ غيغابايت على الأقل ثم أعد المحاولة.";
                     case CANCELLED: return "أُلغي الاستيراد.";
                     case INVALID: return "الملف مختلف أو ناقص. اختر "+modelFilename()+" الأصلي.";
                     default: return "تعذرت قراءة الملف أو تخزينه. حاول من التخزين الداخلي.";
