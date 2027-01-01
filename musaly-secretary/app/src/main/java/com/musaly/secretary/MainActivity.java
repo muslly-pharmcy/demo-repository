@@ -185,7 +185,7 @@ public class MainActivity extends Activity {
     LinearLayout input = place(home,box(true,PAPER,7),10);
     command = place(input,new EditText(this),0);
     command.setId(android.R.id.input);
-    command.setHint("أو اكتب أمرك هنا");
+    command.setHint("اسأل السكرتير أو أضف مهمة");
     command.setTextColor(INK);
     command.setHintTextColor(GRAY);
     command.setTextSize(16);
@@ -284,7 +284,7 @@ public class MainActivity extends Activity {
       if (error != null) issue(error);
     });
     setContentView(root);
-    showPage(state == null ? 0 : state.getInt("tab",0));
+    showPage(state == null ? 3 : state.getInt("tab",3));
     if (state != null) {
       command.setText(state.getString("command",""));
       entry.setText(state.getString("entry",""));
@@ -387,10 +387,12 @@ public class MainActivity extends Activity {
 
   private void runCommand(String text) {
     voice.stop();
-    if (text.length()>500) { issue("الأمر طويل. اختصره إلى ٥٠٠ حرف أو أقل."); return; }
+    UnifiedRequestRouter.Decision decision=UnifiedRequestRouter.route(text);
+    if(decision.kind==UnifiedRequestRouter.Kind.INVALID){issue(decision.message);return;}
+    if(decision.kind==UnifiedRequestRouter.Kind.CHAT){showPage(3);planner.acceptConversation(text);return;}
     lastCommand.setText(getString(R.string.last_command, text));
     lastCommand.setVisibility(View.VISIBLE);
-    Assistant a = Assistant.parse(text);
+    Assistant a = decision.local;
     switch(a.action) {
       case SUMMARY: response.setText(Assistant.summary(drafts,false)); status.setVisibility(View.GONE); break;
       case READ:
@@ -406,6 +408,18 @@ public class MainActivity extends Activity {
       default:
         answer("لم أتعرّف على الأمر. جرّب «اقرأ مهامي» أو «أضف مهمة» متبوعة بالتفاصيل.");
         if (command.length()==0) command.setText(text);
+    }
+  }
+
+  /** Only called for an explicitly typed/spoken local command; never for model output. */
+  String localCommandFromConversation(Assistant a) {
+    switch(a.action) {
+      case SUMMARY: return Assistant.summary(drafts,false);
+      case READ: { String items=Assistant.summary(drafts,true); if(audible)readOrStop(items); return items; }
+      case NEXT: return reminderText();
+      case HELP: return "يمكنني مراجعة مهامك وإضافة مسودات بموافقتك، أو مناقشة خطة إذا كان النموذج المحلي جاهزًا.";
+      case TASK: case DEBT: review(a.body,a.action==Assistant.Action.DEBT); return "راجع نافذة المسودة. لم يُحفظ شيء بعد.";
+      default: return "هذا طلب للمحادثة وليس أمر تنفيذ محليًا.";
     }
   }
 
