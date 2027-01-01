@@ -71,6 +71,24 @@ final class Agenda {
         return false;
     }
 
+    static List<Draft> review(List<Draft> rows,int slot,Instant now){
+        LocalDate today=now.atZone(AdenSchedule.ZONE).toLocalDate();
+        List<Draft> result=new ArrayList<>();
+        for(Draft d:rows){
+            if(d.debt){if(slot==0&&!d.recorded)result.add(d);continue;}
+            if(d.done){
+                if(slot==1&&d.completed!=null&&d.completed.atZone(AdenSchedule.ZONE).toLocalDate().equals(today))
+                    result.add(d);
+                continue;
+            }
+            LocalDate due=d.due==null?null:d.due.atZone(AdenSchedule.ZONE).toLocalDate();
+            if(slot==0&&(due==null||today.equals(due)) ||
+               slot==1&&due!=null&&d.due.plusSeconds(d.duration*60L).isBefore(now) ||
+               slot==2&&(due==null||!due.isAfter(today)))result.add(d);
+        }
+        return result;
+    }
+
     static String digest(List<Draft> rows, int slot, Instant now) {
         LocalDate today = now.atZone(AdenSchedule.ZONE).toLocalDate();
         int open=0, due=0, late=0, debts=0, finished=0, tomorrow=0;

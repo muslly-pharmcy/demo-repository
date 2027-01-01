@@ -23,6 +23,7 @@ public class MainActivity extends Activity {
   private static final int INK = 0xff123740, TEAL = 0xff006e63, GRAY = 0xff46646e,
           MINT = 0xffdcf5ed, PAPER = 0xffffffff, NAVY = 0xff073d47;
   private final ArrayList<Draft> drafts = new ArrayList<>();
+  PersonalMemory organizer;
   private Button reminderSettings, reminderToggle;
   private TextView count, empty;
   private EditText entry, taskSearch;
@@ -107,6 +108,7 @@ public class MainActivity extends Activity {
     getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
     audible = getPreferences(MODE_PRIVATE).getBoolean("speakConsentV1",false)
         && getPreferences(MODE_PRIVATE).getBoolean("speak",false);
+    organizer=new PersonalMemory(this,drafts);
     microphone = new Dictation(this);
     LinearLayout root = box(false,0,0);
     root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
@@ -186,6 +188,7 @@ public class MainActivity extends Activity {
     LinearLayout input = place(home,box(true,PAPER,7),10);
     command = place(input,new EditText(this),0);
     command.setId(android.R.id.input);
+    command.setSaveEnabled(false);
     command.setHint("اسأل السكرتير أو أضف مهمة");
     command.setTextColor(INK);
     command.setHintTextColor(GRAY);
@@ -221,6 +224,7 @@ public class MainActivity extends Activity {
       ReminderReceiver.setRequested(this,!ReminderReceiver.requested(this));
       refreshReminders();
     });
+    button(schedule,"مراجعة اليوم واقتراح الغد",MINT,TEAL,8).setOnClickListener(v->daily(2));
     label(schedule,"تنبيه عام لمراجعة القائمة في كل موعد. كتابة وقت داخل مهمة لا تنشئ منبّهًا خاصًا بها.",15,PAPER,14);
     label(schedule,"إذا كانت النسخة القديمة مثبّتة، أوقف إشعاراتها لتجنّب التكرار.",14,0xffaff3df,12);
 
@@ -228,7 +232,7 @@ public class MainActivity extends Activity {
     LinearLayout editor = place(tasks,box(false,PAPER,15),0);
     label(editor,"إضافة جديدة",18,INK,0);
     entry = place(editor,new EditText(this),8);
-    entry.setId(android.R.id.edit);
+    entry.setId(android.R.id.edit);entry.setSaveEnabled(false);
     entry.setHint("اكتب مهمة أو مسودة دين");
     entry.setTextSize(16);
     entry.setTextColor(INK);
@@ -243,8 +247,10 @@ public class MainActivity extends Activity {
     button(actions,"إضافة مهمة",TEAL,PAPER,0).setOnClickListener(v -> add(false));
     button(actions,"مسودة دين",0xffffefd6,0xff774308,8).setOnClickListener(v -> add(true));
     label(editor,"تجنّب بيانات المرضى والمعلومات المالية الحساسة.",13,GRAY,8);
+    button(editor,"معاينة وتصدير الذاكرة",MINT,TEAL,6).setOnClickListener(v->organizer.preview());
     count = label(tasks,"",16,INK,16);
     taskSearch = place(tasks,new EditText(this),8);
+    taskSearch.setSaveEnabled(false);
     taskSearch.setHint("بحث في قائمتك");
     taskSearch.setContentDescription("بحث في قائمتك");
     taskSearch.setSingleLine();
@@ -286,6 +292,7 @@ public class MainActivity extends Activity {
     });
     setContentView(root);
     showPage(state == null ? 3 : state.getInt("tab",3));
+    if(state==null)openReview(getIntent());
     if (state != null) {
       command.setText(state.getString("command",""));
       entry.setText(state.getString("entry",""));
@@ -304,6 +311,31 @@ public class MainActivity extends Activity {
 
 
     super.onSaveInstanceState(state);
+  }
+
+  @Override protected void onNewIntent(Intent intent){
+    super.onNewIntent(intent);
+    openReview(intent);
+  }
+  private void openReview(Intent intent){
+    int slot=intent.getIntExtra("reviewSlot",-1);
+    if(slot>=0&&slot<3)daily(slot);
+  }
+  private void daily(int slot){
+    if(getSystemService(android.app.KeyguardManager.class).isDeviceLocked())return;
+    var now=java.time.Instant.now();
+    var items=Agenda.review(drafts,slot,now);
+    var names=new String[items.size()];
+    for(int i=0;i<items.size();i++){
+      Draft d=items.get(i);
+      names[i]=(d.debt?"متابعة مسودة":d.text)+(d.due==null?"":" • "+Agenda.FORMAT.format(d.due));
+    }
+    String title=slot==2?"اقتراح الغد • اختر لتحديد الموعد بنفسك":slot==1?"المنجز والمتأخر":"مواعيد اليوم والمسودات";
+    new AlertDialog.Builder(this).setTitle(title+"\n"+Agenda.digest(drafts,slot,now))
+        .setItems(names,(dialog,i)->{
+          Draft d=items.get(i);
+          if(d.debt)followUp(d);else if(slot==2)timing(d);else options(d);
+        }).setNegativeButton("إغلاق",null).show();
   }
 
   private void updateSound() {
@@ -363,6 +395,7 @@ public class MainActivity extends Activity {
 
   @Override protected void onActivityResult(int request,int result,Intent intent) {
     super.onActivityResult(request,result,intent);
+    if(request==PersonalMemory.EXPORT){organizer.finishExport(result==RESULT_OK&&intent!=null?intent.getData():null);return;}
     if (request==ConversationPanelView.PICK && planner!=null) planner.modelResult(result,intent);
   }
 
@@ -476,8 +509,15 @@ public class MainActivity extends Activity {
       String value = Draft.clean(field.getText().toString());
       if (value.isEmpty()) { field.setError("أدخل التفاصيل"); return; }
       if(duplicate(debt,value)){field.setError("موجودة مسبقًا");return;}
-      drafts.add(new Draft(debt,value,false));
-      save();
+      Draft candidate=new Draft(debt,value,false);
+      ArrayList<Draft> all=new ArrayList<>(drafts);
+      all.add(candidate);
+      if(!getSharedPreferences(Agenda.STORE,MODE_PRIVATE).edit().putString(Agenda.KEY,Agenda.encode(all)).commit()){
+        field.setError("لم يتأكد الحفظ. تحقق من المساحة.");return;
+      }
+      drafts.add(candidate);render();
+      if(page==1)entry.setText("");
+      Toast.makeText(this,debt?"حُفظت مسودة فقط":"حُفظت المهمة",Toast.LENGTH_SHORT).show();
       answer(debt ? "حفظت المسودة في قائمتك." : "أضفت المهمة إلى قائمتك.");
       dialog.dismiss();
     });
@@ -558,6 +598,7 @@ public class MainActivity extends Activity {
       entry.setError("اكتب وصفًا أولًا");
       return;
     }
+    if(debt){review(value,true);return;}
     if(duplicate(debt,value)){entry.setError("موجودة مسبقًا");return;}
     drafts.add(new Draft(debt,value,false));
     entry.setText("");
@@ -631,9 +672,11 @@ public class MainActivity extends Activity {
   }
 
   private void options(Draft d) {
-    String[] choices = { "تعديل", "حذف", d.debt ? "متابعة التسجيل" : "الموعد والأولوية" };
+    String[] choices = d.debt ? new String[]{"تعديل","حذف","متابعة التسجيل"} :
+        new String[]{"تعديل","حذف","الموعد والأولوية","المشروع"};
     new AlertDialog.Builder(this).setTitle(d.debt ? "مسودة دين" : "مهمة")
       .setItems(choices,(dialog,index) -> {
+        if (index == 3) { organizer.project(d,this::save);return; }
         if (index == 2) { if (d.debt) followUp(d); else timing(d); return; }
         if (index == 1) {
           new AlertDialog.Builder(this).setTitle("حذف هذا العنصر؟")

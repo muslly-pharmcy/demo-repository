@@ -83,12 +83,13 @@ public final class ReminderReceiver extends BroadcastReceiver {
         SharedPreferences sent = context.getSharedPreferences("reminders", Context.MODE_PRIVATE);
         String key = "sent_" + id;
         if (!enabled(context) || !AdenSchedule.due(id, scheduled, now, sent.getLong(key, 0))) return;
-        PendingIntent open = PendingIntent.getActivity(context, 0,
-                new Intent(context, MainActivity.class)
+        PendingIntent open = PendingIntent.getActivity(context, 200+id,
+                new Intent(context, MainActivity.class).putExtra("reviewSlot",id)
                         .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP), FLAGS);
         SharedPreferences local = context.getSharedPreferences(Agenda.STORE,Context.MODE_PRIVATE);
         String summary = Agenda.digest(Agenda.read(local.getString(Agenda.KEY,null),
                 ""),id,now);
+        if(id==2)summary+=" • راجع اقتراح الغد";
         Notification notification = new Notification.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.reminder)
                 .setContentTitle("سكرتير المصلي • " + AdenSchedule.TIMES.get(id))
@@ -104,3 +105,4 @@ public final class ReminderReceiver extends BroadcastReceiver {
         }
     }
 }
+

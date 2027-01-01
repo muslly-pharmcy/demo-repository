@@ -91,4 +91,14 @@ public class Integration074Test {
             assertFalse(body.contains("اسم"));assertFalse(body.contains("8542"));
         }
     }
+    @Test public void reviewsExcludeFutureAndUndatedLateness(){
+        var rows=Agenda.read(null,"مهمة: دون تاريخ\nمهمة: غدًا\nمسودة دين: خاص\nمهمة: انتهى موعدها");
+        var now=Agenda.parse("2027-02-07 21:00");
+        rows.get(1).due=now.plusSeconds(86400);
+        rows.get(3).due=now.minusSeconds(3600);
+        assertEquals(List.of(rows.get(0),rows.get(2),rows.get(3)),Agenda.review(rows,0,now));
+        assertEquals(List.of(rows.get(3)),Agenda.review(rows,1,now));
+        assertEquals(List.of(rows.get(0),rows.get(3)),Agenda.review(rows,2,now));
+        assertNull(rows.get(0).due);
+    }
 }

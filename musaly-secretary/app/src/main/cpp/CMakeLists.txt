@@ -18,6 +18,8 @@ specialize("n>9" "n>17")
 specialize("cp.n_threads=4;cp.n_threads_batch=4;" "cp.n_threads=cp.n_threads_batch=std::clamp((int)std::thread::hardware_concurrency()-1,1,4);")
 specialize("llama_model_n_params(model.get())<MIN_PARAMS ||\n        llama_model_n_params(model.get())>MAX_PARAMS"
   "!matches_profile(path,llama_model_n_params(model.get()))")
+file(READ "${CMAKE_CURRENT_LIST_DIR}/sampling.inc" sampling)
+specialize("std::unique_ptr<llama_sampler,decltype(&llama_sampler_free)> sampler(llama_sampler_init_greedy(),llama_sampler_free);" "${sampling}")
 set(extra [=[
 #include <thread>
 #include <string>

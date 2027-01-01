@@ -3,7 +3,7 @@ on:
   push:
     branches: [experiment/musaly-omega-integration-074]
     paths:
-      - 'musaly-secretary/qa/unseen.tsv'
+      - 'musaly-secretary/qa/qualification.tsv'
       - 'musaly-secretary/app/src/main/java/com/musaly/secretary/PlanProtocol.java'
       - 'musaly-secretary/app/src/main/cpp/**'
       - 'musaly-secretary-native-generation-probe/**'
@@ -49,6 +49,5 @@ jobs:
           echo "$sha  $model" | sha256sum -c -
           cmake -S musaly-secretary/app/src/main/cpp -B cpu -DLLAMA_SOURCE="$PWD/upstream-llama" -DCMAKE_BUILD_TYPE=Release
           cmake --build cpu --target musaly_local_dialogue -j 4
-          mkdir classes
-          javac -encoding UTF-8 -d classes musaly-secretary-native-generation-probe/app/src/main/java/com/musaly/nativechat/LocalNative.java musaly-secretary/app/src/main/java/com/musaly/secretary/PlanProtocol.java musaly-secretary/qa/Trial.java
-          java -Djava.library.path=cpu/bridge -cp classes com.musaly.secretary.Trial "$PWD/$model" musaly-secretary/qa/unseen.tsv
+          bash musaly-secretary/qa/compile.sh
+          java -Djava.library.path=cpu/bridge -cp classes com.musaly.secretary.Qualification "$PWD/$model" musaly-secretary/qa/qualification.tsv

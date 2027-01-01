@@ -37,8 +37,8 @@ final class ConversationPanelView extends LinearLayout {
   static final int PICK=6841;
   private Button choose,abortImport,read,memory,modelSelector;
   private long startedAt;
-  private static final String NOTE="assistantNoteV1";
-  private String note() { return host.getPreferences(0).getString(NOTE,""); }
+
+  private String note() { return host instanceof MainActivity?((MainActivity)host).organizer.snapshot().content():""; }
   private void editNote() {
     if (running) return;
     EditText field=new EditText(host);
@@ -52,7 +52,7 @@ final class ConversationPanelView extends LinearLayout {
   }
   private void storeNote(String value) {
     if (running) return;
-    host.getPreferences(0).edit().putString(NOTE,value).apply();
+    if(!((MainActivity)host).organizer.saveNote(value)){status.setText("تعذر تأكيد حفظ الملاحظة.");return;}
     clearChat();
     memory.setText(value.isEmpty()?"ذاكرة محلية اختيارية":"الذاكرة مفعلة • تعديل أو حذف");
   }
