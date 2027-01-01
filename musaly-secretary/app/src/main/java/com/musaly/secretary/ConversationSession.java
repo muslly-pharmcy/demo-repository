@@ -125,15 +125,16 @@ final class ConversationSession {
         if (state != ModelState.READY) return turn(Status.MODEL_UNAVAILABLE);
         if(planningFacts!=null&&!supportsPlanningFacts(model))return turn(Status.PLANNING_CONTEXT_UNAVAILABLE);
 
-        String system = SYSTEM+(planningFacts==null?"":"\n"+planningFacts.localContext());
+        int limit=model instanceof ModelProvider ? ((ModelProvider)model).contextChars():MAX_CONTEXT_CHARS;
+        String system = (model instanceof UnifiedConversationController ? ((UnifiedConversationController)model).instruction():SYSTEM)+(planningFacts==null?"":"\n"+planningFacts.localContext());
         if (note.length()>240 || !wellFormed(note)) return turn(Status.TOO_LONG);
         String input = note.isEmpty() ? user : "ملاحظة المستخدم: "+note+"\nالسؤال الحالي: "+user;
         int start = history.size(), chars = system.length() + input.length();
-        if(chars>MAX_CONTEXT_CHARS)return turn(Status.TOO_LONG);
+        if(chars>limit)return turn(Status.TOO_LONG);
         // Whole complete pairs only, newest first; retain no half-context.
         while (start >= 2) {
             int next = history.get(start - 2).text.length() + history.get(start - 1).text.length();
-            if (chars + next > MAX_CONTEXT_CHARS) break;
+            if (chars + next > limit) break;
             chars += next; start -= 2;
         }
         List<Message> prompt = new ArrayList<>();
@@ -188,7 +189,7 @@ final class ConversationSession {
             reply = reply.trim();
             history.add(new Message(Role.USER, request.user));
             history.add(new Message(Role.ASSISTANT, reply, request.omitted, request.factsIncluded));
-            while (history.size() > 2 * MAX_PAIRS) {
+            while (history.size() > 2 * (model instanceof ModelProvider ? ((ModelProvider)model).historyPairs():MAX_PAIRS)) {
                 history.subList(0, 2).clear();
                 historyOmitted = true;
             }
@@ -220,7 +221,7 @@ final class ConversationSession {
         }
         return true;
     }
-    private static boolean acceptableFinal(String text) {
+    static boolean acceptableFinal(String text) {
         if (text == null || text.trim().isEmpty() || text.length() > MAX_REPLY_CHARS || !wellFormed(text))
             return false;
         String lower = text.toLowerCase(Locale.ROOT);
@@ -232,3 +233,4 @@ final class ConversationSession {
         return true;
     }
 }
+

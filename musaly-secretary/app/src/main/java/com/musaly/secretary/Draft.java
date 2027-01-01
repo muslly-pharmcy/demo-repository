@@ -3,6 +3,7 @@ package com.musaly.secretary;
 final class Draft {
     final boolean debt;
     String text;
+    String worker="أنا", project="";
     String id = java.util.UUID.randomUUID().toString();
     java.time.Instant due, completed;
     boolean recorded, urgent;
@@ -30,3 +31,4 @@ final class Draft {
         return (debt ? "مسودة دين: " : done ? "منجزة: " : "مهمة: ") + text;
     }
 }
+

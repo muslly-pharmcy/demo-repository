@@ -12,7 +12,7 @@ final class ManualPlanInput {
    this.id=id;this.title=title.trim();this.minutes=duration(duration);this.priority=priority;this.required=required;
   }
  }
- private static String digits(String text){
+ static String digits(String text){
   if(text==null)throw new IllegalArgumentException("أدخل قيمة صحيحة");
   StringBuilder out=new StringBuilder();
   for(char c:text.trim().toCharArray()){
@@ -46,3 +46,4 @@ final class ManualPlanInput {
   return ConstraintPlanner.propose(tasks,Collections.singletonList(new ConstraintPlanner.Window(WORKER,start,end)));
  }
 }
+

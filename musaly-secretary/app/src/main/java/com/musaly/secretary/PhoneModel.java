@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.function.LongConsumer;
 
-final class PhoneModel implements ConversationSession.LocalModel {
+final class PhoneModel implements ModelProvider {
     private final OfflineEngine engine;
     private volatile boolean preparing;
     private volatile long ticket;
@@ -20,9 +20,10 @@ final class PhoneModel implements ConversationSession.LocalModel {
         if (preparing) return ConversationSession.ModelState.LOADING;
         return engine.ready()?ConversationSession.ModelState.READY:ConversationSession.ModelState.NOT_LOADED;
     }
-    void stop() { OfflineEngine.cancel(ticket); }
+    public void stop() { OfflineEngine.cancel(ticket); }
+    String resources(){return engine.resources();}
     int profile(){return engine.profile();}
-    String modelLabel(){return engine.modelLabel();}
+    public String modelLabel(){return engine.modelLabel();}
     String modelFilename(){return engine.modelFilename();}
     void selectProfile(int index){engine.selectProfile(index);}
     void startCheck() { preparing=true; }
@@ -53,3 +54,4 @@ final class PhoneModel implements ConversationSession.LocalModel {
         return new ConversationSession.Result(result,reply);
     }
 }
+

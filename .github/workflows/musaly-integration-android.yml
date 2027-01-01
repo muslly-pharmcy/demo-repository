@@ -1,0 +1,110 @@
+name: Secretary integration Android gates
+on:
+  push:
+    branches: [experiment/musaly-omega-integration-074]
+    paths:
+      - 'musaly-secretary/app/**'
+      - 'musaly-secretary/qa/phone.py'
+      - 'musaly-secretary-native-generation-probe/**'
+      - '.github/workflows/musaly-integration-android.yml'
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: ggml-org/llama.cpp
+          ref: 2da0b02475e852c933bc6613ca86b9a2161440ee
+          persist-credentials: false
+          path: upstream-llama
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '17.0.21+2'
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
+        with:
+          gradle-version: '8.10.2'
+      - name: Build and test Android app
+        working-directory: musaly-secretary
+        run: |
+          mkdir -p app/src/main/assets
+          cp ../upstream-llama/LICENSE app/src/main/assets/llama.cpp-LICENSE.txt
+          gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --no-daemon --max-workers=3 -PllamaSource="$GITHUB_WORKSPACE/upstream-llama"
+      - name: Check launcher, signature, native libraries and permissions
+        run: |
+          set -euo pipefail
+          apk=musaly-secretary/app/build/outputs/apk/debug/app-debug.apk
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/apksigner" verify --verbose --print-certs "$apk"
+          "$tools/zipalign" -c -P 16 4 "$apk"
+          "$tools/aapt2" dump badging "$apk" > badging.txt
+          grep -F "package: name='com.musaly.secretary.voice'" badging.txt
+          grep -F "launchable-activity: name='com.musaly.secretary.MainActivity'" badging.txt
+          "$tools/aapt2" dump permissions "$apk" > perms.txt
+          if grep -Eq 'INTERNET|ACCESS_NETWORK_STATE|MANAGE_EXTERNAL_STORAGE|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE' perms.txt; then exit 1; fi
+          for abi in arm64-v8a x86_64; do
+            unzip -p "$apk" "lib/$abi/libmusaly_local_dialogue.so" > "$RUNNER_TEMP/$abi.so"
+            nm -D "$RUNNER_TEMP/$abi.so" > "$abi.sym"
+            grep ' T Java_com_musaly_nativechat_LocalNative_generate$' "$abi.sym"
+            grep ' T Java_com_musaly_nativechat_LocalNative_cancel$' "$abi.sym"
+          done
+          python3 - <<'PY'
+          import glob,xml.etree.ElementTree as ET
+          tests=[ET.parse(p).getroot() for p in glob.glob('musaly-secretary/app/build/test-results/testDebugUnitTest/*.xml')]
+          assert tests
+          print("Passed tests",sum(int(t.get('tests'))-int(t.get('skipped')) for t in tests))
+          PY
+          mkdir output
+          cp "$apk" output/Musaly-Integration-074-debug.apk
+          (cd output && sha256sum *.apk | tee SHA256SUMS)
+      - name: Boot disposable Android 13 and exercise the local APK
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          apk=output/Musaly-Integration-074-debug.apk
+          (cd output && sha256sum -c SHA256SUMS)
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          test -c /dev/kvm
+          sdkmanager "emulator" "platform-tools" "system-images;android-33;google_apis;x86_64" </dev/null
+          # Restrict access to this job user on the disposable hosted runner.
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+            if ! command -v setfacl >/dev/null; then sudo apt-get install -y acl; fi
+            sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          fi
+          emulator -accel-check
+          export ANDROID_USER_HOME="$HOME/.android" ANDROID_EMULATOR_HOME="$HOME/.android" ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n musaly33 -p "$ANDROID_AVD_HOME/musaly33.avd" -k "system-images;android-33;google_apis;x86_64"
+          test -s "$ANDROID_AVD_HOME/musaly33.avd/config.ini"
+          printf 'avd.ini.encoding=UTF-8\npath=%s/musaly33.avd\ntarget=android-33\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/musaly33.ini"
+          emulator -list-avds | grep musaly33
+          adb start-server
+          emulator -avd musaly33 -port 5554 -cores 3 -memory 4608 -partition-size 5120 -no-window -no-audio -gpu swiftshader -no-snapshot -no-boot-anim > "$RUNNER_TEMP/emu.log" 2>&1 &
+          emupid=$!
+          trap 'adb -s emulator-5554 emu kill || true; tail -n 35 "$RUNNER_TEMP/emu.log"' EXIT
+          for i in {1..70}; do
+            kill -0 "$emupid"
+            if [[ $(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d "\r") == 1 ]]; then break; fi
+            sleep 3
+          done
+          sleep 4
+          adb -s emulator-5554 shell input keyevent 82
+          adb -s emulator-5554 install "$apk"
+          python3 -u musaly-secretary/qa/phone.py || { adb -s emulator-5554 logcat -b crash -d | tail -n 60; exit 1; }
+          adb -s emulator-5554 shell dumpsys meminfo com.musaly.secretary.voice | grep -E 'TOTAL PSS|Native Heap'
+          adb -s emulator-5554 shell dumpsys battery | grep -E 'level:|temperature:'
+          adb -s emulator-5554 shell dumpsys thermalservice | head -n 12 || true
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Musaly-Integration-074
+          path: output/
+          if-no-files-found: error
+          retention-days: 14
+

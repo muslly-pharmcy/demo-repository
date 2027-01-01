@@ -104,6 +104,7 @@ public class MainActivity extends Activity {
 
   @Override public void onCreate(Bundle state) {
     super.onCreate(state);
+    getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
     audible = getPreferences(MODE_PRIVATE).getBoolean("speakConsentV1",false)
         && getPreferences(MODE_PRIVATE).getBoolean("speak",false);
     microphone = new Dictation(this);
@@ -297,11 +298,11 @@ public class MainActivity extends Activity {
   @Override protected void onSaveInstanceState(Bundle state) {
     state.putInt("tab",page);
 
-    state.putString("taskSearch",taskSearch.getText().toString());
+
     state.putInt("taskFilter",taskFilter.getSelectedItemPosition());
-    state.putString("command",command.getText().toString());
-    state.putString("entry",entry.getText().toString());
-    state.putString("reply",response.getText().toString());
+
+
+
     super.onSaveInstanceState(state);
   }
 
@@ -387,7 +388,7 @@ public class MainActivity extends Activity {
 
   private void runCommand(String text) {
     voice.stop();
-    UnifiedRequestRouter.Decision decision=UnifiedRequestRouter.route(text);
+    UnifiedRequestRouter.Decision decision=UnifiedConversationController.route(text);
     if(decision.kind==UnifiedRequestRouter.Kind.INVALID){issue(decision.message);return;}
     if(decision.kind==UnifiedRequestRouter.Kind.CHAT){showPage(3);planner.acceptConversation(text);return;}
     lastCommand.setText(getString(R.string.last_command, text));
@@ -406,8 +407,7 @@ public class MainActivity extends Activity {
         review(a.body,a.action==Assistant.Action.DEBT);
         break;
       default:
-        answer("لم أتعرّف على الأمر. جرّب «اقرأ مهامي» أو «أضف مهمة» متبوعة بالتفاصيل.");
-        if (command.length()==0) command.setText(text);
+        showPage(3);planner.acceptConversation(text);
     }
   }
 
@@ -421,6 +421,36 @@ public class MainActivity extends Activity {
       case TASK: case DEBT: review(a.body,a.action==Assistant.Action.DEBT); return "راجع نافذة المسودة. لم يُحفظ شيء بعد.";
       default: return "هذا طلب للمحادثة وليس أمر تنفيذ محليًا.";
     }
+  }
+
+  void reviewCalendar(PlanProposal proposal,Runnable success){
+    EditText field=new EditText(this);
+    field.setHint("YYYY-MM-DD");
+    field.setSingleLine();
+    AlertDialog dialog=new AlertDialog.Builder(this).setTitle("تاريخ الخطة بتوقيت عدن")
+      .setView(field).setNegativeButton("إلغاء",null).setPositiveButton("معاينة",null).show();
+    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+      java.time.LocalDate day;
+      try{
+        day=java.time.LocalDate.parse(ManualPlanInput.digits(field.getText().toString()));
+        proposal.additions(day,drafts);
+      }catch(java.time.DateTimeException bad){field.setError("حدد تاريخًا صحيحًا");return;}
+      catch(IllegalArgumentException conflict){field.setError("يوجد تداخل مع موعد محفوظ");return;}
+      dialog.dismiss();
+      new AlertDialog.Builder(this).setTitle("حفظ المواعيد في "+day+"؟")
+        .setMessage(proposal.preview()+"\nستُحفظ المواعيد المدرجة فقط، بلا إرسال أو تنبيه فردي.")
+        .setNegativeButton("إلغاء",null).setPositiveButton("تأكيد الحفظ",(a,b)->{
+          try{
+            var additions=proposal.additions(day,drafts);
+            var all=new ArrayList<>(drafts);
+            all.addAll(additions);
+            if(!getSharedPreferences(Agenda.STORE,MODE_PRIVATE).edit().putString(Agenda.KEY,Agenda.encode(all)).commit()){
+              Toast.makeText(this,"تعذر تأكيد الحفظ، تحقق من المساحة.",Toast.LENGTH_LONG).show();return;
+            }
+            drafts.addAll(additions);render();success.run();
+          }catch(IllegalArgumentException conflict){Toast.makeText(this,"تعارض في المواعيد",Toast.LENGTH_LONG).show();}
+        }).show();
+    });
   }
 
   private void review(String text, boolean debt) {
@@ -445,6 +475,7 @@ public class MainActivity extends Activity {
     dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
       String value = Draft.clean(field.getText().toString());
       if (value.isEmpty()) { field.setError("أدخل التفاصيل"); return; }
+      if(duplicate(debt,value)){field.setError("موجودة مسبقًا");return;}
       drafts.add(new Draft(debt,value,false));
       save();
       answer(debt ? "حفظت المسودة في قائمتك." : "أضفت المهمة إلى قائمتك.");
@@ -516,12 +547,18 @@ public class MainActivity extends Activity {
     }
   }
 
+  private boolean duplicate(boolean debt,String text){
+    for(Draft d:drafts)if(d.debt==debt&&d.text.equals(text)&&!d.done&&!d.recorded&&d.due==null)return true;
+    return false;
+  }
+
   private void add(boolean debt) {
     String value = Draft.clean(entry.getText().toString());
     if (value.isEmpty()) {
       entry.setError("اكتب وصفًا أولًا");
       return;
     }
+    if(duplicate(debt,value)){entry.setError("موجودة مسبقًا");return;}
     drafts.add(new Draft(debt,value,false));
     entry.setText("");
     getSystemService(InputMethodManager.class).hideSoftInputFromWindow(entry.getWindowToken(),0);
@@ -554,13 +591,13 @@ public class MainActivity extends Activity {
   }
 
   private void followUp(Draft d) {
-    String question = "يا محمد، هل سجلت هذه المسودة أم ما زالت؟";
+    String question = "يا محمد، هل سجلت هذه المسودة أم لا؟";
     new AlertDialog.Builder(this).setTitle(question)
         .setMessage(d.text+"\nتغيير المتابعة فقط، بلا قيد مالي.")
         .setPositiveButton("سجلتها",(a,b)->{ d.recorded=true; save(); })
         .setNegativeButton("ما زالت",(a,b)->{ d.recorded=false; save(); })
         .setNeutralButton("إلغاء",null).setOnDismissListener(a->voice.stop()).show();
-    if (audible) voice.speak(question);
+
   }
 
   private void timing(Draft d) {
@@ -630,6 +667,7 @@ public class MainActivity extends Activity {
       Draft d = getItem(position);
       Row row = recycled == null ? new Row() : (Row) recycled.getTag();
       row.body.setText(d.text + (d.urgent ? " • عاجل" : "")
+          + (d.debt?"":" • "+d.worker+(d.project.isEmpty()?"":" • "+d.project))
           + (d.due==null ? "" : "\n"+Agenda.FORMAT.format(d.due)+(d.duration==0 ? "" : " • "+d.duration+" دقيقة"))
           + (d.completed==null ? "" : "\nتم الإنجاز "+Agenda.FORMAT.format(d.completed)));
       row.body.setTextColor(d.done ? GRAY : INK);
@@ -673,3 +711,4 @@ public class MainActivity extends Activity {
     }
   }
 }
+

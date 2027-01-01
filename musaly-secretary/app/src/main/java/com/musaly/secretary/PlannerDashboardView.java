@@ -26,11 +26,11 @@ final class PlannerDashboardView extends LinearLayout {
   PlannerDashboardView(Activity activity){this(activity,new PhoneModel(activity));}
   PlannerDashboardView(Activity activity,ConversationSession.LocalModel local){
     super(activity);host=activity;setOrientation(VERTICAL);setLayoutDirection(LAYOUT_DIRECTION_RTL);setSaveEnabled(false);
+    chatPanel=put(this,new ConversationPanelView(host,local,this::focusManualPlanner,planning,this::invalidateProposal),10);
     LinearLayout hero=card(this,NAVY,14);
     text(hero,"خطتي اليوم",24,PAPER,true);
     text(hero,"رتّب وقتك حسب الأولوية والمدة",16,0xffbafbea,false);
     text(hero,"التخطيط الحسابي المحلي • مسودة للمراجعة",14,0xffffdc99,true);
-    chatPanel=put(this,new ConversationPanelView(host,local,this::focusManualPlanner,planning,this::invalidateProposal),10);
     LinearLayout form=card(this,PAPER,14);
     text(form,"١ • وقت العمل المتاح",19,NAVY,true);
     text(form,"خطة شخص واحد في يوم واحد. اكتب الوقت بصيغة 09:30. لا نفترض وقتًا أو مدة.",15,GRAY,false);
@@ -111,3 +111,4 @@ final class PlannerDashboardView extends LinearLayout {
     }catch(IllegalArgumentException e){invalidateProposal();showError(e.getMessage());}catch(RuntimeException e){invalidateProposal();showError("تعذر إعداد خطة صالحة. راجع المدخلات.");}
   }
 }
+

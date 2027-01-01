@@ -17,11 +17,18 @@ final class Agenda {
                 .atZone(AdenSchedule.ZONE).toInstant();
     }
 
+    private static String pack(String s){
+        return Base64.getEncoder().encodeToString(s.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+    private static String unpack(String s){
+        return new String(Base64.getDecoder().decode(s),java.nio.charset.StandardCharsets.UTF_8);
+    }
+
     static String encode(List<Draft> rows) {
         StringBuilder out = new StringBuilder();
         for (Draft d : rows) {
             if (out.length()!=0) out.append('\n');
-            out.append(d.id).append('\t').append(d.recorded).append('\t').append(d.urgent)
+            out.append("v3:").append(pack(d.worker)).append(':').append(pack(d.project)).append(':').append(d.id).append('\t').append(d.recorded).append('\t').append(d.urgent)
                 .append('\t').append(d.due == null ? "" : d.due)
                 .append('\t').append(d.completed == null ? "" : d.completed)
                 .append('\t').append(d.duration).append('\t').append(d.line());
@@ -37,6 +44,12 @@ final class Agenda {
             if (saved == null) { rows.add(Draft.fromLine(row)); continue; }
             String[] f = row.split("\t",7);
             Draft d = Draft.fromLine(f[6]);
+            if(f[0].startsWith("v3:")){
+                String[] header=f[0].split(":",4);
+                d.worker=unpack(header[1]);
+                d.project=unpack(header[2]);
+                f[0]=header[3];
+            }
             d.id = UUID.fromString(f[0]).toString();
             d.recorded = d.debt && Boolean.parseBoolean(f[1]);
             d.urgent = Boolean.parseBoolean(f[2]);
@@ -51,7 +64,7 @@ final class Agenda {
     static boolean conflict(List<Draft> rows, Draft self, Instant start, int minutes) {
         if (start == null || minutes == 0 || self.done) return false;
         for (Draft d : rows) {
-            if (d == self || d.done || d.due == null || d.duration == 0) continue;
+            if (d == self || !d.worker.equals(self.worker) || d.done || d.due == null || d.duration == 0) continue;
             if (start.isBefore(d.due.plusSeconds(60L*d.duration))
                     && d.due.isBefore(start.plusSeconds(60L*minutes))) return true;
         }
@@ -82,3 +95,4 @@ final class Agenda {
         }
     }
 }
+

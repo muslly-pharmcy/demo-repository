@@ -11,9 +11,14 @@ final class ConstraintPlanner {
     enum Why { NO_WINDOW, PREREQUISITE_DEFERRED }
     static final class Task {
         final String id, title, worker, workKey, prerequisite;
-        final Integer minutes; final int priority, earliest; final boolean required;
+        final Integer minutes; final int priority, earliest, deadline; final boolean required;
         Task(String id,String title,String worker,String workKey,Integer minutes,int priority,
              int earliest,boolean required,String prerequisite){
+            this(id,title,worker,workKey,minutes,priority,earliest,required,prerequisite,DAY);
+        }
+        Task(String id,String title,String worker,String workKey,Integer minutes,int priority,
+             int earliest,boolean required,String prerequisite,int deadline){
+            this.deadline=deadline;
             this.id=id;this.title=title;this.worker=worker;this.workKey=workKey;this.minutes=minutes;
             this.priority=priority;this.earliest=earliest;this.required=required;this.prerequisite=prerequisite;
         }
@@ -64,7 +69,7 @@ final class ConstraintPlanner {
                 return "حدد هوية كل مهمة والشخص المكلف ونطاق العمل.";
             if(!ids.add(t.id)||!keys.add(t.workKey))return "راجع تكرار المهمة أو نطاق العمل.";
             if(t.minutes==null||t.minutes<=0||t.minutes>DAY)return "حدد مدة صحيحة لكل مهمة؛ لن أفترضها.";
-            if(t.priority<0||t.priority>100||t.earliest<0||t.earliest>=DAY)return "راجع الأولوية ووقت البدء.";
+            if(t.priority<0||t.priority>100||t.earliest<0||t.earliest>=DAY||t.deadline<=t.earliest||t.deadline>DAY)return "راجع الأولوية ووقت البدء.";
             byId.put(t.id,t);
         }
         for(Task t:tasks){
@@ -120,7 +125,7 @@ final class ConstraintPlanner {
                         if(start+chosen.minutes<=s.start)break;
                         start=s.end;
                     }
-                    if(start+chosen.minutes<=w.end){candidate=new Slot(chosen.id,chosen.worker,start,start+chosen.minutes);break;}
+                    if(start+chosen.minutes<=Math.min(w.end,chosen.deadline)){candidate=new Slot(chosen.id,chosen.worker,start,start+chosen.minutes);break;}
                 }
             }
             if(candidate==null){deferred.add(new Deferred(chosen.id,reason));rejected.add(chosen.id);requiredUnplaced|=chosen.required;}
@@ -139,7 +144,7 @@ final class ConstraintPlanner {
         int total=0,lo=DAY,hi=0;boolean requiredUnplaced=false;
         for(Slot s:p.slots){
             Task t=byId.get(s.taskId);
-            if(t==null||!ids.add(s.taskId)||!t.worker.equals(s.worker)||s.start<t.earliest||s.end-s.start!=t.minutes)return false;
+            if(t==null||!ids.add(s.taskId)||!t.worker.equals(s.worker)||s.start<t.earliest||s.end>t.deadline||s.end-s.start!=t.minutes)return false;
             boolean inside=false;
             for(Window w:windows)if(w.worker.equals(s.worker)&&w.start<=s.start&&s.end<=w.end)inside=true;
             if(!inside)return false;
@@ -152,3 +157,4 @@ final class ConstraintPlanner {
           &&p.state==(requiredUnplaced?State.DRAFT_REQUIRED_UNPLACED:State.DRAFT);
     }
 }
+

@@ -37,9 +37,14 @@ public final class OfflineEngine {
     }
     public boolean ready() { return ready; }
     public int profile() { return profile; }
-    private ModelImportCore.Pin pin() { return profile==1?ModelImportCore.FOUR:LIGHT; }
+    record Profile(ModelImportCore.Pin pin,String version,String source,String license,String template,String file){}
+    static final Profile[] CATALOG={
+        new Profile(LIGHT,"3-0.6B-Q8_0","https://huggingface.co/Qwen/Qwen3-0.6B-GGUF","Apache-2.0","Qwen3 final","Qwen3-0.6B-Q8_0.gguf"),
+        new Profile(ModelImportCore.FOUR,"3-4B-Q4_K_M","https://huggingface.co/Qwen/Qwen3-4B-GGUF/tree/a9a60d009fa7ff9606305047c2bf77ac25dbec49","Apache-2.0","Qwen3 final","Qwen3-4B-Q4_K_M.gguf")
+    };
+    private ModelImportCore.Pin pin() { return CATALOG[profile].pin(); }
     public String modelLabel(){return profile==1?"Qwen3-4B Q4_K_M • تجريبي، 2.5 GB":"Qwen3-0.6B Q8_0 • محدود، 639 MB";}
-    public String modelFilename(){return profile==1?"Qwen3-4B-Q4_K_M.gguf":"Qwen3-0.6B-Q8_0.gguf";}
+    public String modelFilename(){return CATALOG[profile].file();}
     public void selectProfile(int index){
         if(index!=0&&index!=1)throw new IllegalArgumentException();
         synchronized(LOCK){if(profile==index)return;ready=false;profile=index;
@@ -52,11 +57,22 @@ public final class OfflineEngine {
         if (Files.isSymbolicLink(dir) || !dir.equals(dir.toRealPath())) throw new IOException();
         return dir;
     }
+    private boolean hot(){
+        return app.getSystemService(android.os.PowerManager.class).getCurrentThermalStatus()
+            >=android.os.PowerManager.THERMAL_STATUS_SEVERE;
+    }
+    public String resources(){
+        ActivityManager.MemoryInfo m = new ActivityManager.MemoryInfo();
+        app.getSystemService(ActivityManager.class).getMemoryInfo(m);
+        return "RAM متاح "+(m.availMem>>20)+" MiB • تخزين "+(app.getFilesDir().getUsableSpace()>>20)
+            +" MiB • CPU "+Runtime.getRuntime().availableProcessors()+" • مستوى الحرارة "
+            +app.getSystemService(android.os.PowerManager.class).getCurrentThermalStatus();
+    }
     private boolean enoughMemory() {
         ActivityManager.MemoryInfo m = new ActivityManager.MemoryInfo();
         app.getSystemService(ActivityManager.class).getMemoryInfo(m);
         long reserve=profile==1?(1536L << 20):(640L << 20);
-        return !m.lowMemory && m.availMem >= pin().bytes + Math.max(m.threshold,reserve);
+        return !hot() && !m.lowMemory && m.availMem >= pin().bytes + Math.max(m.threshold,reserve);
     }
     private boolean verified(Path dir, BooleanSupplier stop) {
         return VerifiedModelFile.verify(dir,pin(),stop)==VerifiedModelFile.Status.VERIFIED;
@@ -65,7 +81,7 @@ public final class OfflineEngine {
         synchronized (LOCK) {
             ready=false;
             Path dir=folder();
-            if (file!=null) {
+            if (file!=null && !verified(dir,stop::isCanceled)) {
                 String authority=file.getAuthority();
                 if (!"content".equals(file.getScheme()) ||
                     !("com.android.externalstorage.documents".equals(authority) ||
@@ -86,10 +102,11 @@ public final class OfflineEngine {
                     case INVALID: return "الملف مختلف أو ناقص. اختر "+modelFilename()+" الأصلي.";
                     default: return "تعذرت قراءة الملف أو تخزينه. حاول من التخزين الداخلي.";
                 }
-            } else if (!verified(dir,stop::isCanceled)) {
+            } else if (file==null && !verified(dir,stop::isCanceled)) {
                 return "اختر ملف النموذج من الهاتف للبدء.";
             }
             stop.throwIfCanceled();
+            if (hot()) return "الملف محفوظ. انتظر حتى يبرد الجهاز ثم أعد الفحص.";
             if (!enoughMemory()) return "الملف محفوظ. أغلق التطبيقات الأخرى ثم اضغط على فحص النموذج.";
             LocalNative.init();
             ready=true;
@@ -120,3 +137,4 @@ public final class OfflineEngine {
         }
     }
 }
+
