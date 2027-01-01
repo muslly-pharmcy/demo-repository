@@ -81,6 +81,7 @@ final class ConversationPanelView extends LinearLayout {
     transcript=new LinearLayout(host);transcript.setOrientation(VERTICAL);put(this,transcript,8);
     composer=new EditText(host);composer.setHint("اكتب ما تريد ترتيبه… (حتى ١٢٠٠ حرف)");composer.setContentDescription("نص المحادثة");composer.setTextColor(NAVY);composer.setHintTextColor(GRAY);composer.setTextSize(17);composer.setMinHeight(dp(72));composer.setMaxLines(5);composer.setSaveEnabled(false);composer.setFreezesText(false);composer.setBackground(shape(0xffeff5f5,12));composer.setPadding(dp(12),dp(10),dp(12),dp(10));put(this,composer,10);
     send=button("إرسال",TEAL,PAPER);send.setOnClickListener(v->sendTurn());
+    status=text(this,"",15,GRAY,true);status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
     stop=button("إيقاف الرد",PALE,AMBER);stop.setOnClickListener(v->cancelPending());
     clear=button("مسح المحادثة",MINT,TEAL);clear.setOnClickListener(v->new AlertDialog.Builder(host).setTitle("مسح المحادثة المؤقتة؟").setMessage("يمسح التطبيق رسائل المحادثة ونص الكتابة من هذه الشاشة ومن سياق التطبيق. يزيل القيود المؤكدة ومسودة الخطة المعروضة. تبقى حقول ومهام المخطط المدخلة غير مؤكدة حتى تراجعها مجددًا. لا يضمن مسح أي نسخة لدى لوحة المفاتيح أو نظام الهاتف أو تطبيقات أخرى.").setNegativeButton("رجوع",null).setPositiveButton("مسح",(d,i)->clearChat()).show());
     memory=button(note().isEmpty()?"ذاكرة محلية اختيارية":"الذاكرة مفعلة • تعديل أو حذف",MINT,TEAL);
@@ -95,7 +96,6 @@ final class ConversationPanelView extends LinearLayout {
     advisoryFacts.setVisibility(GONE);
     planningScope.setVisibility(GONE);
     
-    status=text(this,"",15,GRAY,true);status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
     composer.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int x){}public void onTextChanged(CharSequence s,int a,int b,int c){refreshStatus();}public void afterTextChanged(Editable e){}});
     advisoryFacts.setOnCheckedChangeListener((b,on)->selectAdvisoryFacts(on));
     updatePlanningScope();renderHistory();refreshStatus();
