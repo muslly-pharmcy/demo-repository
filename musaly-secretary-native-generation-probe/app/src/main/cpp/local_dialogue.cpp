@@ -54,7 +54,9 @@ std::string array_item(JNIEnv* e,jobjectArray a,int i,int max) {
 }
 bool forbidden(const std::string &s) {
   return s.find("<|")!=std::string::npos || s.find("<think>")!=std::string::npos ||
-      s.find("</think>")!=std::string::npos || s.find("/think")!=std::string::npos;
+      s.find("</think>")!=std::string::npos || s.find("/think")!=std::string::npos ||
+      s.find("<tool_call>")!=std::string::npos || s.find("</tool_call>")!=std::string::npos ||
+      s.find("<tool_response>")!=std::string::npos || s.find("<function=")!=std::string::npos;
 }
 bool ends(const std::string &s,const std::string &suffix) {
   return s.size()>=suffix.size() && s.compare(s.size()-suffix.size(),suffix.size(),suffix)==0;
@@ -138,7 +140,27 @@ Java_com_musaly_nativechat_LocalNative_generate(JNIEnv *e,jclass,jbyteArray priv
     auto required=llama_chat_apply_template(templ,chat.data(),chat.size(),true,rendered.data(),rendered.size());
     if(required<=0||static_cast<size_t>(required)>=rendered.size()) throw Failure("TEMPLATE_UNSUPPORTED");
     std::string prompt(rendered.data(),required);
-    // Strict known Qwen3 role boundary. Reject incompatible templates instead of guessing.
+    // Qwen3.5 host qualification: verify the actual renderer matches the plain
+    // text/no-tools form in the official Qwen3.5 chat_template.jinja before enabling
+    // its documented enable_thinking=false suffix. Keep this out of normal APKs.
+#ifdef MUSALY_QWEN35_QA
+    if(std::string(bounds.arch)=="qwen35") {
+      auto trim_ascii=[](const std::string& value) {
+        const auto first=value.find_first_not_of(" \t\r\n");
+        const auto last=value.find_last_not_of(" \t\r\n");
+        return first==std::string::npos?std::string():value.substr(first,last-first+1);
+      };
+      std::string expected;
+      for(const auto& m:chat) {
+        if(std::string(m.role)!="system"&&std::string(m.role)!="user"&&std::string(m.role)!="assistant")
+          throw Failure("TEMPLATE_ROLE_UNSUPPORTED");
+        expected+="<|im_start|>"+std::string(m.role)+"\n"+trim_ascii(m.content)+"<|im_end|>\n";
+      }
+      expected+="<|im_start|>assistant\n";
+      if(prompt!=expected) throw Failure("QWEN35_TEMPLATE_MISMATCH");
+    }
+#endif
+    // Strict known role boundary. Reject incompatible templates instead of guessing.
     if(!ends(prompt,"<|im_start|>assistant\n")) throw Failure("TEMPLATE_UNSUPPORTED");
     prompt += "<think>\n\n</think>\n\n";
     auto vocab=llama_model_get_vocab(model.get());
