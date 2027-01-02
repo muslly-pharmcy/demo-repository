@@ -113,4 +113,20 @@ public class AgendaRestoreTransactionTest {
         try{preview(tx);fail("accepted inconsistent store");}catch(IllegalStateException expected){}
         assertTrue(tx.isFrozen());assertEquals(0,store.writes);
     }
+
+    @Test public void preimageMustBeCanonicalV2OrV3AndCannotBeMissing(){
+        for(String raw:new String[]{null,V2+"\n",V2.replace("\tfalse\t","\tFALSE\t")}){
+            FakeStore store=new FakeStore();
+            store.state=new AgendaRestoreTransaction.Snapshot(raw,original().canonical);
+            AgendaRestoreTransaction tx=new AgendaRestoreTransaction(store);
+            try{preview(tx);fail("unsafe preimage accepted");}catch(IllegalStateException expected){}
+            assertTrue(tx.isFrozen());assertEquals(0,store.writes);
+        }
+    }
+    @Test public void rollbackClaimWithoutMatchingReadbackIsHold(){
+        FakeStore store=new FakeStore();store.modes.add(Mode.FAIL_AFTER_WRITE);store.modes.add(Mode.LYING_SUCCESS);
+        AgendaRestoreTransaction tx=new AgendaRestoreTransaction(store);
+        assertEquals(AgendaRestoreTransaction.Result.HOLD,tx.confirm(preview(tx)));
+        assertTrue(tx.isFrozen());assertEquals(2,store.writes);
+    }
 }
