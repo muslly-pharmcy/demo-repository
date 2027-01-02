@@ -82,7 +82,7 @@ final class Agenda {
                 continue;
             }
             LocalDate due=d.due==null?null:d.due.atZone(AdenSchedule.ZONE).toLocalDate();
-            if(slot==0&&(due==null||today.equals(due)) ||
+            if(slot==0&&(due==null||!due.isAfter(today)) ||
                slot==1&&due!=null&&d.due.plusSeconds(d.duration*60L).isBefore(now) ||
                slot==2&&(due==null||!due.isAfter(today)))result.add(d);
         }
@@ -106,7 +106,7 @@ final class Agenda {
             if (d.due.plusSeconds(d.duration*60L).isBefore(now)) late++;
         }
         switch (slot) {
-            case 0: return "المفتوح "+open+" • مواعيد اليوم "+due+" • مسودات للمراجعة "+debts;
+            case 0: return "المفتوح "+open+" • مواعيد اليوم "+due+" • المتأخر "+late+" • مسودات للمراجعة "+debts;
             case 1: return "المتأخر "+late+" • أُنجز اليوم "+finished;
             case 2: return "أُنجز اليوم "+finished+" • المتبقي "+open+" • مواعيد الغد "+tomorrow;
             default: throw new IllegalArgumentException();

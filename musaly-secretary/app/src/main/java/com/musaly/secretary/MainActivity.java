@@ -330,7 +330,7 @@ public class MainActivity extends Activity {
       Draft d=items.get(i);
       names[i]=(d.debt?"متابعة مسودة":d.text)+(d.due==null?"":" • "+Agenda.FORMAT.format(d.due));
     }
-    String title=slot==2?"اقتراح الغد • اختر لتحديد الموعد بنفسك":slot==1?"المنجز والمتأخر":"مواعيد اليوم والمسودات";
+    String title=slot==2?"اقتراح الغد • اختر لتحديد الموعد بنفسك":slot==1?"المنجز والمتأخر":"مواعيد اليوم والمتأخرات والمسودات";
     new AlertDialog.Builder(this).setTitle(title+"\n"+Agenda.digest(drafts,slot,now))
         .setItems(names,(dialog,i)->{
           Draft d=items.get(i);
