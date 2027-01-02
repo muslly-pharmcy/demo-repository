@@ -44,10 +44,34 @@ final class AgendaArchive {
             if(key!=null) Arrays.fill(key,(byte)0);
         }
     }
+    /** Historical v2 serialization, before worker and project columns existed.
+     *  This is used only for authenticated input validation, never for new exports. */
+    private static String encodeLegacyV2(List<Draft> rows) {
+        StringBuilder out=new StringBuilder();
+        for(Draft d:rows) {
+            if(out.length()!=0) out.append('\n');
+            out.append(d.id).append('\t').append(d.recorded).append('\t').append(d.urgent)
+                .append('\t').append(d.due==null?"":d.due)
+                .append('\t').append(d.completed==null?"":d.completed)
+                .append('\t').append(d.duration).append('\t').append(d.line());
+        }
+        return out.toString();
+    }
     private static List<Draft> validated(String raw) {
         if(raw.getBytes(StandardCharsets.UTF_8).length>MAX_DATA) throw new IllegalArgumentException("archive too large");
-        List<Draft> rows=Agenda.read(raw,"");
-        if(rows.size()>MAX_ROWS || !Agenda.encode(rows).equals(raw)) throw new IllegalArgumentException("invalid agenda format");
+        final List<Draft> rows;
+        try {
+            rows=Agenda.read(raw,"");
+        } catch(IndexOutOfBoundsException | java.time.DateTimeException e) {
+            throw new IllegalArgumentException("invalid agenda format",e);
+        }
+        // Canonical equality rejects mixed versions, malformed rows and lossy normalization.
+        // v2 has no worker/project; the Agenda decoder supplies only its explicit defaults.
+        String current=Agenda.encode(rows);
+        String canonical=raw.isEmpty() || raw.startsWith("v3:")?current:encodeLegacyV2(rows);
+        if(rows.size()>MAX_ROWS || !canonical.equals(raw) ||
+                current.getBytes(StandardCharsets.UTF_8).length>MAX_DATA)
+            throw new IllegalArgumentException("invalid agenda format");
         Map<String,String> id=new LinkedHashMap<>();
         for(Draft row:rows) {
             if(row.duration<0 || row.duration>1440 || row.text.isEmpty() ||
@@ -89,6 +113,9 @@ final class AgendaArchive {
         Map<String,Draft> combined=new LinkedHashMap<>();
         for(Draft d:first) combined.put(d.id,d);
         for(Draft d:second) {
+            // Project labels alone do not identify a project in the receiving memory.
+            // Keep them in the archive/open result but never silently bind or strip them.
+            if(!d.project.isEmpty()) throw new IllegalArgumentException("restored project requires explicit identity review");
             Draft existing=combined.get(d.id);
             if(existing==null) combined.put(d.id,d);
             else if(!Agenda.encode(List.of(existing)).equals(Agenda.encode(List.of(d))))
