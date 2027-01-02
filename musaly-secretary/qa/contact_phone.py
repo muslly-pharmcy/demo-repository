@@ -36,6 +36,7 @@ def own_tab():
     tap("خطتي")
     find("سكرتير المصلي • المحادثة والمهام")
 def keep_draft():
+    if any(n.get("text")=="contactqa" for n in nodes()): return
     tap("نص المحادثة")
     adb("shell","input","text","contactqa")
     find("contactqa")
@@ -47,7 +48,8 @@ def own_screen():
     own_tab()
 def selected_number():
     find("الرقم المختار فقط")
-    find(NUMBER,prefix=True)
+    number=find(NUMBER,prefix=True)
+    assert "لن يُحفظ الرقم" in number.get("text","") and "لن تُجرى مكالمة تلقائيًا" in number.get("text","")
 assert adb("shell","getprop","ro.build.version.sdk")=="33"
 adb("shell","svc","wifi","disable");adb("shell","svc","data","disable")
 adb("shell","wm","size","1080x4200");adb("shell","wm","density","280")
