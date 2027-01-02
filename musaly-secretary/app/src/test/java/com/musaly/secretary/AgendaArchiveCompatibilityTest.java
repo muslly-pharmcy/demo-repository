@@ -122,4 +122,44 @@ public class AgendaArchiveCompatibilityTest {
         assertEquals(before,Agenda.encode(List.of(local))); assertEquals(restored,Agenda.encode(List.of(incoming)));
         assertEquals("مشروع متشابه",AgendaArchive.merge(List.of(local),List.of(task(ID3,"لا مشروع"))).get(0).project);
     }
+
+    private static Draft malformed(String field, String bad) {
+        Draft d=task(ID,"ملاحظة اختبار");
+        switch(field) {
+            case "text": d.text=bad; break;
+            case "worker": d.worker=bad; break;
+            case "project": d.project=bad; break;
+            default: throw new AssertionError(field);
+        }
+        return d;
+    }
+    @Test public void sealRejectsUnpairedSurrogatesInEverySerializedText() throws Exception {
+        for(String field:List.of("text","worker","project")) {
+            for(String bad:List.of("broken"+(char)0xd800,(char)0xdc00+"broken")) {
+                Draft d=malformed(field,bad);
+                rejected(()->AgendaArchive.seal(List.of(d),pass()));
+                assertEquals(bad,field.equals("text")?d.text:field.equals("worker")?d.worker:d.project);
+            }
+        }
+    }
+    @Test public void mergeRejectsMalformedUnicodeOnBothInputsWithoutSubstitution() throws Exception {
+        for(String field:List.of("text","worker","project")) {
+            for(String bad:List.of("broken"+(char)0xd800,(char)0xdc00+"broken")) {
+                Draft d=malformed(field,bad);
+                rejected(()->AgendaArchive.merge(List.of(d),List.of(task(ID2,"مهمة سليمة"))));
+                rejected(()->AgendaArchive.merge(List.of(task(ID2,"مهمة سليمة")),List.of(d)));
+                assertEquals(bad,field.equals("text")?d.text:field.equals("worker")?d.worker:d.project);
+            }
+        }
+    }
+    @Test public void validArabicAndSupplementaryEmojiRemainExact() throws Exception {
+        Draft d=task(ID,"مهمة عدنية 📚"); d.worker="عامل 👩🏽"; d.project="مشروع 🚀";
+        List<Draft> opened=AgendaArchive.open(AgendaArchive.seal(List.of(d),pass()),pass());
+        assertEquals(d.text,opened.get(0).text); assertEquals(d.worker,opened.get(0).worker);
+        assertEquals(d.project,opened.get(0).project);
+        Draft incoming=task(ID2,"ملاحظة 🧪"); incoming.worker="عامل 👩🏽";
+        List<Draft> merged=AgendaArchive.merge(List.of(d),List.of(incoming));
+        assertEquals(d.project,merged.get(0).project);
+        assertEquals(incoming.text,merged.get(1).text); assertEquals(incoming.worker,merged.get(1).worker);
+    }
 }
