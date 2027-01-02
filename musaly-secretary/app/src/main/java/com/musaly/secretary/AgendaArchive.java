@@ -57,7 +57,8 @@ final class AgendaArchive {
         }
         return out.toString();
     }
-    private static List<Draft> validated(String raw) {
+    /** Shared canonical agenda validation for authenticated archives and restore preimages. */
+    static List<Draft> validated(String raw) {
         if(raw.getBytes(StandardCharsets.UTF_8).length>MAX_DATA) throw new IllegalArgumentException("archive too large");
         final List<Draft> rows;
         try {
