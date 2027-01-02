@@ -47,6 +47,57 @@ tap("إرسال")
 find("سؤالك محفوظ هنا",True)
 find("x") # not erased when the model is unavailable
 print("PASS chat opened by default; missing model preserves submitted text")
+# Explicit arithmetic tools must be reachable without enabling any model.
+def fill_math(label,value):
+    tap(label)
+    adb("shell","input","text",value)
+def dismiss_math_keyboard():
+    state=adb("shell","dumpsys","input_method")
+    if "mInputShown=true" in state or "mIsInputViewShown=true" in state:
+        adb("shell","input","keyevent","4")
+def math_result(parts,timeout=30):
+    until=time.monotonic()+timeout
+    while time.monotonic()<until:
+        texts=[n.get("text","") for n in nodes()]
+        if any(all(p in t for p in parts) for t in texts): return
+        time.sleep(1)
+    raise AssertionError("Expected calculation result: "+str(parts))
+def start_math(kind):
+    tap("حسابات التخطيط الدقيقة")
+    tap(kind)
+def close_math():
+    tap("إغلاق")
+    find("حسابات التخطيط الدقيقة")
+start_math("توزيع مهمتين بالتوازي")
+fill_math("الوقت المتاح من الآن","30")
+fill_math("مدة مهمتك","25")
+fill_math("تأخر بدء الموظف بالدقائق (0 إن لم يوجد)","10")
+fill_math("مدة مهمة الموظف","20")
+dismiss_math_keyboard()
+tap("احسب")
+math_result(["المدة الفعلية: 30 دقيقة","مجموع وقت العمل: 45 دقيقة","الموظف: من الدقيقة 10 إلى 30","الوقت يكفي للمهمتين.","هذه نتيجة حسابية، وليست تنفيذًا."])
+print("PASS local parallel planning with no model")
+close_math()
+start_math("وقت البدء قبل موعد ثابت")
+fill_math("الموعد (HH:mm)","09:00")
+fill_math("مدة المهمة بالدقائق","20")
+fill_math("فاصل قبل الموعد بالدقائق (0 إن لم يوجد)","0")
+dismiss_math_keyboard()
+tap("احسب")
+math_result(["ابدأ: 08:40","أنهِ المهمة: 09:00","الموعد الثابت: 09:00 (دون تغيير)"])
+print("PASS local fixed appointment calculation")
+close_math()
+start_math("مهمتان ضروريتان ومهمة اختيارية")
+fill_math("الوقت المتاح بالدقائق","45")
+fill_math("مدة المهمة الضرورية الأولى","20")
+fill_math("مدة المهمة الضرورية الثانية","15")
+fill_math("مدة المهمة الاختيارية","20")
+dismiss_math_keyboard()
+tap("احسب")
+math_result(["ابدأ بالضروريتين: 35 دقيقة","المتبقي: 10 دقيقة","أجّل الاختيارية (20 دقيقة)"])
+print("PASS local required-first queue calculation")
+close_math()
+
 tap("اختيار حجم النموذج")
 tap("Qwen 4B • تجريبي، ليس معتمدًا لجودة الحوار")
 tap("تغيير")
