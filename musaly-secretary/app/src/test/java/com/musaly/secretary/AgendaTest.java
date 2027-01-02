@@ -48,7 +48,7 @@ public class AgendaTest {
         rows.get(3).due=now.plusSeconds(10800);
         rows.get(4).completed=now;
         rows=Agenda.read(Agenda.encode(rows),"");
-        assertEquals("المفتوح 2 • مواعيد اليوم 1 • مسودات للمراجعة 1",Agenda.digest(rows,0,now));
+        assertEquals("المفتوح 2 • مواعيد اليوم 1 • المتأخر 1 • مسودات للمراجعة 1",Agenda.digest(rows,0,now));
         assertEquals("المتأخر 1 • أُنجز اليوم 1",Agenda.digest(rows,1,now));
         assertEquals("أُنجز اليوم 1 • المتبقي 2 • مواعيد الغد 1",Agenda.digest(rows,2,now));
         rows.get(0).recorded=true;
