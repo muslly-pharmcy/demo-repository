@@ -102,13 +102,15 @@ final class ConversationPanelView extends LinearLayout {
     read.setOnClickListener(v->{if (reviewedDraft!=null) ((MainActivity)host).readOrStop(reviewedDraft.text);});
     review=button("راجع المسودة وافتح المخطط اليدوي",MINT,TEAL);review.setOnClickListener(v->reviewDraft());
     Button calculations=button("حسابات التخطيط الدقيقة",MINT,TEAL);calculations.setOnClickListener(v->{if(!closed&&!running&&checking==null&&!picking)PlanningMathDialog.open(host);});
+    Button contact=button("اختيار رقم من جهات الاتصال",MINT,TEAL);
+    contact.setOnClickListener(v->{if(!closed&&!running&&checking==null&&!picking&&host instanceof MainActivity)((MainActivity)host).selectPhoneContact();});
     advisoryFacts.setVisibility(GONE);
     planningScope.setVisibility(GONE);
     
 
     composer.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int x){}public void onTextChanged(CharSequence s,int a,int b,int c){refreshStatus();}public void afterTextChanged(Editable e){}});
     // Put the composer and its result above secondary setup controls on small screens.
-    View[] first={transcript,composer,status,accept,send,dictate,stop,calculations};
+    View[] first={transcript,composer,status,accept,send,dictate,stop,calculations,contact};
     for(int i=0;i<first.length;i++){removeView(first[i]);addView(first[i],i+3);}
     advisoryFacts.setOnCheckedChangeListener((b,on)->selectAdvisoryFacts(on));
     updatePlanningScope();renderHistory();refreshStatus();
