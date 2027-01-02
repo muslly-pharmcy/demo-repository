@@ -101,6 +101,7 @@ final class ConversationPanelView extends LinearLayout {
     read=button("قراءة المسودة أو إيقاف الصوت",MINT,TEAL);
     read.setOnClickListener(v->{if (reviewedDraft!=null) ((MainActivity)host).readOrStop(reviewedDraft.text);});
     review=button("راجع المسودة وافتح المخطط اليدوي",MINT,TEAL);review.setOnClickListener(v->reviewDraft());
+    button("حسابات التخطيط الدقيقة",MINT,TEAL).setOnClickListener(v->{if(!closed&&!running&&checking==null&&!picking)PlanningMathDialog.open(host);});
     advisoryFacts.setVisibility(GONE);
     planningScope.setVisibility(GONE);
     
