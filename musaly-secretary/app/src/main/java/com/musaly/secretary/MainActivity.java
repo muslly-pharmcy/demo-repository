@@ -393,8 +393,17 @@ public class MainActivity extends Activity {
       .setNegativeButton("إلغاء",null).setPositiveButton("اقرأ",(d,i)->voice.speak(message)).show();
   }
 
+  private boolean contactPickPending=false;
+  void selectPhoneContact(){
+    if(!contactPickPending&&!isFinishing()&&!isDestroyed())contactPickPending=PhoneContactHandoff.start(this);
+  }
+
   @Override protected void onActivityResult(int request,int result,Intent intent) {
     super.onActivityResult(request,result,intent);
+    if(request==PhoneContactHandoff.PICK){
+      boolean pending=contactPickPending;contactPickPending=false;
+      PhoneContactHandoff.result(this,request,result,intent,pending);return;
+    }
     if(request==PersonalMemory.EXPORT){organizer.finishExport(result==RESULT_OK&&intent!=null?intent.getData():null);return;}
     if (request==ConversationPanelView.PICK && planner!=null) planner.modelResult(result,intent);
   }
