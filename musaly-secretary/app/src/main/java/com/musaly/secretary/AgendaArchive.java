@@ -79,9 +79,35 @@ final class AgendaArchive {
         }
         return rows;
     }
+    /** Reject malformed UTF-16 before Agenda.encode can replace it during UTF-8 conversion.
+     * Valid surrogate pairs, including supplementary Arabic/emoji characters, stay exact. */
+    private static void requireValidUnicode(String value) {
+        if(value==null) throw new IllegalArgumentException("null agenda text");
+        for(int i=0;i<value.length();i++) {
+            char c=value.charAt(i);
+            if(Character.isHighSurrogate(c)) {
+                if(i+1>=value.length() || !Character.isLowSurrogate(value.charAt(i+1)))
+                    throw new IllegalArgumentException("invalid agenda text encoding");
+                i++;
+            } else if(Character.isLowSurrogate(c)) {
+                throw new IllegalArgumentException("invalid agenda text encoding");
+            }
+        }
+    }
+    private static String encodeChecked(List<Draft> rows) {
+        if(rows==null) throw new IllegalArgumentException("missing agenda rows");
+        for(Draft row:rows) {
+            if(row==null) throw new IllegalArgumentException("missing agenda row");
+            requireValidUnicode(row.id);
+            requireValidUnicode(row.text);
+            requireValidUnicode(row.worker);
+            requireValidUnicode(row.project);
+        }
+        return Agenda.encode(rows);
+    }
     static byte[] seal(List<Draft> rows,char[] pass) throws GeneralSecurityException {
         checkPassword(pass);
-        String raw=Agenda.encode(rows);
+        String raw=encodeChecked(rows);
         validated(raw);
         byte[] data=raw.getBytes(StandardCharsets.UTF_8);
         byte[] header=new byte[HEADER];
@@ -109,7 +135,7 @@ final class AgendaArchive {
     }
     /** Returns a non-mutating merge preview. Conflicting IDs fail instead of overwriting either record. */
     static List<Draft> merge(List<Draft> current,List<Draft> restored) {
-        List<Draft> first=validated(Agenda.encode(current)),second=validated(Agenda.encode(restored));
+        List<Draft> first=validated(encodeChecked(current)),second=validated(encodeChecked(restored));
         Map<String,Draft> combined=new LinkedHashMap<>();
         for(Draft d:first) combined.put(d.id,d);
         for(Draft d:second) {
