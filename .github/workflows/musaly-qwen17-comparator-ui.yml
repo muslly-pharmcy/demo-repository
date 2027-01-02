@@ -1,0 +1,87 @@
+name: Qwen 1.7B comparator offline Android 13
+on:
+  push:
+    branches: [experiment/musaly-qwen17-comparator]
+    paths: ['omega-qa/qwen17-comparator-ui.py', '.github/workflows/musaly-qwen17-comparator-ui.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  phone:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify candidate run before downloading
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for i in {1..40}; do
+            state=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/53218193814" --jq '.conclusion // .status')
+            case "$state" in
+              success) test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/53218193814" --jq .head_sha)" = a18aa94e4fd61b2522c35663c654bef566c29754; exit 0 ;;
+              in_progress|queued) sleep 10 ;;
+              *) echo "$state"; exit 1 ;;
+            esac
+          done
+          exit 1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: Musaly-Qwen17-Comparator-QA-0.7.3
+          run-id: 53218193814
+          github-token: ${{ github.token }}
+      - name: Boot disposable Android 13 and exercise the local APK
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          apk=Musaly-Qwen17-Comparator-QA-0.7.3-debug.apk
+          sha256sum -c SHA256SUMS
+          printf '%s  %s\n' 'df931f53efdb8cfc7453b2e448e7eaa020f3aecaa08ed925d24cc9bbd52f211b' "$apk" | sha256sum -c -
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          test -c /dev/kvm
+          disk=$(df --output=avail -B1 "$RUNNER_TEMP" | tail -1 | tr -d ' ')
+          ram=$(awk '/MemAvailable:/ {printf "%.0f", $2*1024}' /proc/meminfo)
+          printf 'Available disk=%s RAM=%s bytes\n' "$disk" "$ram"
+          if [[ "$disk" -lt 14500000000 || "$ram" -lt 11000000000 ]]; then
+            echo "HOLD insufficient safe host capacity; model not downloaded"; exit 1
+          fi
+          model="$RUNNER_TEMP/Qwen3-1.7B-Q4_K_M.gguf"
+          curl --fail --location --connect-timeout 20 --max-time 420 --max-filesize 1282439264 --output "$model" 'https://huggingface.co/ggml-org/Qwen3-1.7B-GGUF/resolve/daeb8e2d528a760970442092f6bf1e55c3b659eb/Qwen3-1.7B-Q4_K_M.gguf'
+          test "$(stat -c %s "$model")" -eq 1282439264
+          printf '%s  %s\n' 'd2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5' "$model" | sha256sum -c -
+          sdkmanager "emulator" "platform-tools" "system-images;android-33;google_apis;x86_64" </dev/null
+          # Restrict access to this job user on the disposable hosted runner.
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+            if ! command -v setfacl >/dev/null; then sudo apt-get install -y acl; fi
+            sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          fi
+          emulator -accel-check
+          export ANDROID_USER_HOME="$HOME/.android" ANDROID_EMULATOR_HOME="$HOME/.android" ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n musaly33 -p "$ANDROID_AVD_HOME/musaly33.avd" -k "system-images;android-33;google_apis;x86_64"
+          test -s "$ANDROID_AVD_HOME/musaly33.avd/config.ini"
+          printf 'avd.ini.encoding=UTF-8\npath=%s/musaly33.avd\ntarget=android-33\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/musaly33.ini"
+          emulator -list-avds | grep musaly33
+          adb start-server
+          emulator -avd musaly33 -port 5554 -cores 3 -memory 8192 -partition-size 15360 -no-window -no-audio -gpu swiftshader -no-snapshot -no-boot-anim > "$RUNNER_TEMP/emu.log" 2>&1 &
+          emupid=$!
+          trap 'adb -s emulator-5554 emu kill || true; tail -n 35 "$RUNNER_TEMP/emu.log"' EXIT
+          for i in {1..70}; do
+            kill -0 "$emupid"
+            if [[ $(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d "\r") == 1 ]]; then break; fi
+            sleep 3
+          done
+          sleep 4
+          adb -s emulator-5554 shell input keyevent 82
+          adb -s emulator-5554 install "$apk"
+          adb -s emulator-5554 shell mkdir -p /sdcard/Download
+          adb -s emulator-5554 push "$model" /sdcard/Download/Qwen3-1.7B-Q4_K_M.gguf
+          adb -s emulator-5554 shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/Qwen3-1.7B-Q4_K_M.gguf
+          adb -s emulator-5554 shell sha256sum /sdcard/Download/Qwen3-1.7B-Q4_K_M.gguf | grep '^d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5 '
+          python3 -u omega-qa/qwen17-comparator-ui.py || { adb -s emulator-5554 logcat -d -s MusalyLocalQA:I '*:S' | tail -n 30; adb -s emulator-5554 logcat -b crash -d | tail -n 60; exit 1; }
+          adb -s emulator-5554 shell dumpsys meminfo com.musaly.secretary.voice | grep -E 'TOTAL PSS|Native Heap'
+          adb -s emulator-5554 shell dumpsys battery | grep -E 'level:|temperature:'
+          adb -s emulator-5554 shell dumpsys thermalservice | head -n 12 || true
