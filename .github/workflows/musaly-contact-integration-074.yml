@@ -8,6 +8,9 @@ on:
       - 'musaly-secretary/qa/contact_phone.py'
       - 'musaly-secretary-native-generation-probe/**'
       - '.github/workflows/musaly-contact-integration-074.yml'
+concurrency:
+  group: secretary-contact-integration-074
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
