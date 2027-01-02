@@ -101,4 +101,16 @@ public class Integration074Test {
         assertEquals(List.of(rows.get(0),rows.get(3)),Agenda.review(rows,2,now));
         assertNull(rows.get(0).due);
     }
+    @Test public void firstReviewIncludesOverdueTasksWithoutChangingOtherSlots(){
+        var now=Agenda.parse("2027-01-03 13:30");
+        var rows=Agenda.read(null,"مهمة: قديمة\nمهمة: اليوم\nمهمة: غداً\nمهمة: دون موعد\nمنجزة: أغلقت\nمسودة دين: مراجعة");
+        rows.get(0).due=now.minusSeconds(86400);
+        rows.get(1).due=now.plusSeconds(3600);
+        rows.get(2).due=now.plusSeconds(86400);
+        rows.get(4).due=now.minusSeconds(86400);
+        assertEquals(List.of(rows.get(0),rows.get(1),rows.get(3),rows.get(5)),Agenda.review(rows,0,now));
+        assertEquals(List.of(rows.get(0)),Agenda.review(rows,1,now));
+        assertEquals(List.of(rows.get(0),rows.get(1),rows.get(3)),Agenda.review(rows,2,now));
+        assertTrue(Agenda.digest(rows,0,now).contains("المتأخر 1"));
+    }
 }
