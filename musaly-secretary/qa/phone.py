@@ -67,8 +67,8 @@ def start_math(kind):
     tap(kind)
 def close_math():
     tap("إغلاق")
-    # Dialog focus restoration can scroll the long ListView; use the normal pinned tab.
-    tap("المساعد")
+    # Dialog focus restoration may scroll the long ListView. The local chat is page 3.
+    tap("خطتي")
     find("حسابات التخطيط الدقيقة")
 start_math("توزيع مهمتين بالتوازي")
 fill_math("الوقت المتاح من الآن","30")
